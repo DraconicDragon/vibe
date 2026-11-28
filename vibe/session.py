@@ -232,15 +232,19 @@ class ModelSession:
 
                 if total_inputs is not None:
                     logger.debug(
-                        "Inference run prepared model_id=%s inputs=%s resolved_batch_method=%s",
+                        "Inference run prepared model_id=%s inputs=%s batch_size=%s prefetch_batches=%s resolved_batch_method=%s",
                         self.model_id,
                         total_inputs,
+                        batch_size,
+                        prefetch_batches,
                         method,
                     )
                 else:
                     logger.debug(
-                        "Inference run prepared (streaming) model_id=%s resolved_batch_method=%s",
+                        "Inference run prepared (streaming) model_id=%s batch_size=%s prefetch_batches=%s resolved_batch_method=%s",
                         self.model_id,
+                        batch_size,
+                        prefetch_batches,
                         method,
                     )
 

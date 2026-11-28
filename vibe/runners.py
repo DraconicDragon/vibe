@@ -9,6 +9,7 @@ import os
 import queue
 import sys
 import threading
+import time
 from collections.abc import Generator, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -32,6 +33,19 @@ def _fmt_shape(value: Any) -> Any:
 
 def _fmt_dtype(value: Any) -> Any:
     return getattr(value, "dtype", None)
+
+
+def _fmt_refs(refs: list[Any]) -> list[str]:
+    """Compactly format batch refs for DEBUG logs."""
+    out: list[str] = []
+    for r in refs:
+        if isinstance(r, str) and len(r) >= 16:
+            out.append(r[:8])
+        elif isinstance(r, tuple) and r and isinstance(r[0], str) and len(r[0]) >= 16:
+            out.append(f"{r[0][:8]}:{':'.join(str(x) for x in r[1:])}")
+        else:
+            out.append(str(r))
+    return out
 
 
 class SessionRunnerState:
@@ -373,6 +387,7 @@ class BatchPipeline:
         )
         producer.start()
 
+        logged_first_batch = False
         try:
             while True:
                 self.state.check_cancelled()
@@ -398,6 +413,28 @@ class BatchPipeline:
                 start = batch.start_index
                 refs = batch.refs
                 count = batch.item_count
+                batch_t0 = time.perf_counter()
+
+                if not logged_first_batch:
+                    sample_tensor = (
+                        batch.batch_tensor
+                        if batch.batch_tensor is not None
+                        else (batch.chunk_tensors[0] if batch.chunk_tensors else None)
+                    )
+                    method = (
+                        "true"
+                        if batch.batch_tensor is not None and not self.runner._batching_disabled
+                        else "sequential"
+                    )
+                    logger.debug(
+                        "First batch ready model_id=%s method=%s count=%d shape=%s dtype=%s",
+                        self.engine.model_id,
+                        method,
+                        count,
+                        _fmt_shape(sample_tensor),
+                        _fmt_dtype(sample_tensor),
+                    )
+                    logged_first_batch = True
 
                 # GPU / Accelerator Execution
                 if batch.batch_tensor is not None and not self.runner._batching_disabled:
@@ -438,6 +475,15 @@ class BatchPipeline:
                 chunk_items = [
                     InferenceResultItem(index=start + i, input_ref=refs[i], result=results[i]) for i in range(count)
                 ]
+                batch_ms = (time.perf_counter() - batch_t0) * 1000.0
+                logger.debug(
+                    "Batch completed model_id=%s start=%d count=%d time_ms=%.1f refs=%s",
+                    self.engine.model_id,
+                    start,
+                    count,
+                    batch_ms,
+                    _fmt_refs(refs),
+                )
 
                 yield InferenceResult(total_inputs=total_inputs, items=chunk_items)
 
