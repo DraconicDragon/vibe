@@ -45,6 +45,7 @@ from vibe.loader import (
     ModelAvailability,
     VariantAvailability,
     inspect_variant_artifacts,
+    is_local_source,
 )
 from vibe.memory_stats import (
     InferenceMemoryRecord,
@@ -425,6 +426,7 @@ __all__ = [
     "describe",
     "describe_all",
     "get_auto_download_default",
+    "is_local_source",
     "is_multi_score_result",
     "is_score_result",
     "is_tag_result",

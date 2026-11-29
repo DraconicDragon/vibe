@@ -4,11 +4,11 @@ from pathlib import Path
 
 import pytest
 
+from vibe import is_local_source
 from vibe.backends.base import ArtifactMap, ArtifactSpec, Backend, FileRole, ModelVariant
 from vibe.exceptions import LoaderError
 from vibe.loader import (
     _is_explicit_local_syntax,
-    _is_local_source,
     parse_hf_source,
     resolve_variant_artifacts,
 )
@@ -25,12 +25,14 @@ def test_parse_hf_source() -> None:
 
 
 def test_is_local_source_detection(tmp_path: Path) -> None:
-    assert _is_local_source("local:/opt/models") is True
-    assert _is_local_source("./models") is True
-    assert _is_local_source("../models") is True
-    assert _is_local_source(str(tmp_path)) is True
+    assert is_local_source("local:/opt/models") is True
+    assert is_local_source("./models") is True
+    assert is_local_source("../models") is True
+    assert is_local_source(str(tmp_path)) is True
 
-    assert _is_local_source("hf:SmilingWolf/wd-eva02-large-tagger-v3") is False
+    assert is_local_source("hf:SmilingWolf/wd-eva02-large-tagger-v3") is False
+    assert is_local_source(None) is False
+    assert is_local_source("") is False
     assert _is_explicit_local_syntax("C:\\models") is True
 
 

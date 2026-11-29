@@ -27,7 +27,11 @@ def _is_explicit_local_syntax(s: str) -> bool:
     )
 
 
-def _is_local_source(source: str) -> bool:
+def is_local_source(source: str | None) -> bool:
+    """Return whether a source string resolves to a local filesystem path."""
+    if not source or not source.strip():
+        return False
+
     s = source.strip()
     if s.startswith("local:"):
         return True
@@ -191,7 +195,7 @@ class SourceResolver(ABC):
         mapped_name: str,
         **kwargs: Any,
     ) -> tuple[Path | None, str | None]:
-        if _is_local_source(override_source):
+        if is_local_source(override_source):
             candidate = _local_source_to_path(override_source)
 
             if candidate.is_dir():
@@ -337,7 +341,7 @@ def resolve_variant_artifacts(
     s = source.strip()
     is_explicit = s.startswith("hf:") or _is_explicit_local_syntax(s)
 
-    if _is_local_source(s):
+    if is_local_source(s):
         folder = _local_source_to_path(s)
         resolver: SourceResolver = LocalResolver(
             folder,
@@ -379,7 +383,7 @@ def inspect_variant_artifacts(
     s = source.strip()
     is_explicit = s.startswith("hf:") or _is_explicit_local_syntax(s)
 
-    if _is_local_source(s):
+    if is_local_source(s):
         folder = _local_source_to_path(s)
         resolver: SourceResolver = LocalResolver(
             folder,
