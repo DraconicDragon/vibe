@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -19,6 +20,8 @@ if TYPE_CHECKING:
     from vibe.metadata import ModelIdentity
 
 logger = logging.getLogger(__name__)
+
+_NON_ARCH_MODEL_ARGS = frozenset({"crop_pct", "test_crop_pct"}) # see animetimm config.json files
 
 
 class TimmPipelineMixin:
@@ -256,9 +259,26 @@ class TimmPipelineMixin:
     # region Model helpers
 
     def create_timm_model(self, timm_module: Any, architecture: str, model_args: dict[str, Any]) -> Any:
+        clean_args = {k: v for k, v in model_args.items() if k not in _NON_ARCH_MODEL_ARGS}
         try:
-            return timm_module.create_model(architecture, pretrained=False, **model_args)
+            return timm_module.create_model(architecture, pretrained=False, **clean_args)
         except TypeError as exc:
+            # Strip only the rejected kwarg(s) so the rest of config.json's model_args are preserved
+            rejected = {k for k in re.findall(r"'([^']+)'", str(exc)) if k in clean_args}
+            if rejected:
+                logger.warning(
+                    "timm.create_model rejected model_args %s for model_id=%s architecture=%s. "
+                    "Retrying with remaining config args.",
+                    sorted(rejected),
+                    self.identity.model_id,
+                    architecture,
+                )
+                remaining_args = {k: v for k, v in clean_args.items() if k not in rejected}
+                try:
+                    return timm_module.create_model(architecture, pretrained=False, **remaining_args)
+                except TypeError as exc2:
+                    exc = exc2
+
             logger.warning(
                 "timm.create_model rejected model_args for model_id=%s architecture=%s (%s). "
                 "Retrying with conservative fallback args.",
@@ -267,8 +287,8 @@ class TimmPipelineMixin:
                 exc,
             )
             fallback_args = {}
-            if "num_classes" in model_args:
-                fallback_args["num_classes"] = int(model_args["num_classes"])
+            if "num_classes" in clean_args:
+                fallback_args["num_classes"] = int(clean_args["num_classes"])
             return timm_module.create_model(architecture, pretrained=False, **fallback_args)
 
     def resolve_timm_architecture(self, config: dict[str, Any] | None) -> str | None:
