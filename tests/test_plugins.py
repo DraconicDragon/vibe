@@ -6,8 +6,10 @@ from pathlib import Path
 import numpy as np
 
 import vibe
+from vibe import ModelNote
 from vibe.backends.base import ArtifactMap, ArtifactSpec, Backend, FileRole
 from vibe.metadata import OutputKind
+from vibe.plugin_validator import PluginValidator
 from vibe.plugins.dghs_aes import DGHSAesSwinV2Plugin
 from vibe.plugins.pixai_v1.pixai_v1_plugin import PixAITaggerPlugin
 from vibe.plugins.wd_tagger import WDEva02Plugin
@@ -100,3 +102,17 @@ def test_dghs_aesthetic_descriptor_contracts() -> None:
     assert desc.output.kind == OutputKind.MULTI_SCORE
     assert "CalibrationProvider" in desc.capabilities
     assert "percentile" in desc.output.output_extras
+
+
+def test_all_registered_plugins_pass_validator() -> None:
+    vibe.model_registry.ensure_discovered()
+    for mid in vibe.list_models():
+        plugin_cls = vibe.model_registry.get(mid)
+        assert PluginValidator.validate_plugin(plugin_cls) is True
+
+
+def test_plugin_validator_rejects_invalid_notes() -> None:
+    class _BrokenNotePlugin(PixAITaggerPlugin):
+        notes = (ModelNote(title="   ", message="Empty title should fail"),)
+
+    assert PluginValidator.validate_plugin(_BrokenNotePlugin) is False

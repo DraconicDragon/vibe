@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import vibe
-from vibe.metadata import ModelDescriptor, OutputKind
+from vibe.metadata import ModelDescriptor, ModelNote, NoteLevel, OutputKind
 
 
 def test_describe_returns_typed_model_descriptor() -> None:
@@ -13,6 +13,7 @@ def test_describe_returns_typed_model_descriptor() -> None:
     assert "tagger" in desc.model_types
     assert "LabelCatalogProvider" in desc.capabilities
     assert desc.output.kind == OutputKind.TAGS
+    assert desc.notes == ()
 
     # Check variants
     assert len(desc.variants) >= 1
@@ -41,9 +42,21 @@ def test_describe_to_dict_serialization() -> None:
     assert serialized["identity"]["model_id"] == "wd-eva02-large-v3"
     assert serialized["output"]["kind"] == "tags"
     assert "general" in serialized["output"]["categories"]
+    assert serialized["notes"] == []
     assert isinstance(serialized["variants"], list)
 
     first_variant = serialized["variants"][0]
     assert "backend" in first_variant
     assert "artifacts" in first_variant
     assert any(a["id"] == "tag_list" for a in first_variant["artifacts"])
+
+
+def test_describe_includes_model_notes() -> None:
+    pixai = vibe.describe("pixai-tagger-v1.0")
+    assert any(isinstance(n, ModelNote) and n.level == NoteLevel.CAVEAT for n in pixai.notes)
+    pixai_dict = pixai.to_dict()
+    assert pixai_dict["notes"][0]["level"] == "caveat"
+    assert "rating:g" in pixai_dict["notes"][0]["message"]
+
+    taggerine = vibe.describe("taggerine")
+    assert any(isinstance(n, ModelNote) and n.level == NoteLevel.TECHNICAL for n in taggerine.notes)
