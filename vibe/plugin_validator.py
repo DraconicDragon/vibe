@@ -4,7 +4,7 @@ from pydantic import BaseModel
 
 from vibe.backends.base import ModelPlugin
 from vibe.contracts import ALL_CAPABILITY_PROTOCOLS
-from vibe.metadata import OutputKind
+from vibe.metadata import ModelNote, NoteLevel, OutputKind
 from vibe.results import ModelResult
 
 logger = logging.getLogger(__name__)
@@ -52,6 +52,21 @@ class PluginValidator:
                     _fail(
                         f"Declared protocol {getattr(proto, '__name__', str(proto))} is not a known capability protocol."
                     )
+
+        notes = getattr(plugin_cls, "notes", ())
+        if not isinstance(notes, tuple):
+            _fail("'notes' must be a tuple of ModelNote instances.")
+        else:
+            for note in notes:
+                if not isinstance(note, ModelNote):
+                    _fail(f"Entry in 'notes' must be a ModelNote, got {type(note).__name__}.")
+                    continue
+                if not note.title.strip():
+                    _fail("Encountered ModelNote with empty title.")
+                if not note.message.strip():
+                    _fail(f"ModelNote '{note.title}' has an empty message.")
+                if not isinstance(note.level, NoteLevel):
+                    _fail(f"ModelNote '{note.title}' has invalid level {note.level!r}.")
 
         if sample_result is not None and sample_result.output_type != out_spec.kind:
             _fail(f"Declared output kind '{out_spec.kind.value}', but returned '{sample_result.output_type.value}'.")

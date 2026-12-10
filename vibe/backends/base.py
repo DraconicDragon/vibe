@@ -13,7 +13,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, ClassVar, Protocol
 
-from vibe.metadata import ModelDescriptor, ModelIdentity, ModelProfile
+from vibe.metadata import ModelDescriptor, ModelIdentity, ModelNote, ModelProfile
 from vibe.precision import PrecisionRequest
 from vibe.results import ModelResult
 from vibe.settings import InferenceRequest, SettingGroupSpec
@@ -251,6 +251,7 @@ class ModelPlugin(ABC):
     profile: ModelProfile
     settings: tuple[SettingGroupSpec, ...] = ()
     implements: tuple[type, ...] = ()  # Declarative contract of provided domain protocols
+    notes: tuple[ModelNote, ...] = ()
     default_repo_id: str
     variants: tuple[ModelVariant, ...]
     active_backend: Backend | None = None
@@ -428,4 +429,5 @@ class ModelPlugin(ABC):
             consumer_settings=cls.profile.consumer_settings,
             default_repo_id=None if cls.custom_only and not cls.default_repo_id else cls.default_repo_id,
             variants=resolved_variants,
+            notes=cls.notes,
         )

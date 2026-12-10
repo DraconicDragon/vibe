@@ -25,7 +25,7 @@ from vibe.backends.base import (
 )
 from vibe.backends.runtime.pytorch import PyTorchBackend
 from vibe.contracts import LabelCatalogProvider
-from vibe.metadata import LabelCatalog, LabelInfo, TagFilterRecommendation
+from vibe.metadata import LabelCatalog, LabelInfo, ModelNote, NoteLevel, TagFilterRecommendation
 from vibe.model_profiles import build_tagger_profile
 from vibe.plugins.shared.tagger_shared import (
     build_categorized_tag_result,
@@ -145,6 +145,16 @@ class PixAITaggerPlugin(ModelPlugin):
         ),
     )
     implements = (LabelCatalogProvider,)
+    notes = (
+        ModelNote(
+            title="Non-standard rating tags",
+            message=(
+                "Outputs rating tags as `rating:g`, `rating:s`, `rating:q`, and `rating:e` "
+                "instead of `general`, `sensitive`, `questionable`, and `explicit`."
+            ),
+            level=NoteLevel.CAVEAT,
+        ),
+    )
 
     variants = (
         ModelVariant(

@@ -19,7 +19,7 @@ from vibe.backends.base import (
 )
 from vibe.backends.runtime.pytorch import PyTorchBackend
 from vibe.contracts import LabelCatalogProvider
-from vibe.metadata import LabelCatalog, LabelInfo
+from vibe.metadata import LabelCatalog, LabelInfo, ModelNote, NoteLevel
 from vibe.model_profiles import ScoreSemantics, build_scorer_profile
 from vibe.plugins.shared.scores_utils import normalize_scalar
 from vibe.results import ScoreResult
@@ -80,6 +80,17 @@ class WaifuScorerBasePlugin(ModelPlugin):
     # Explicitly declare that WaifuScorer outputs an uncalibrated 0-10 regression score
     profile = build_scorer_profile(score_semantics=ScoreSemantics.UNCALIBRATED)
     implements = (LabelCatalogProvider,)
+    notes = (
+        ModelNote(
+            title="Local folder filename collision",
+            message=(
+                "Both the scorer head and the CLIP backbone ('openai/clip-vit-large-patch14') "
+                "use the filename 'model.safetensors'. When loading from a single local directory, "
+                "rename one file and map it with file_name_map or source_map."
+            ),
+            level=NoteLevel.CAVEAT,
+        ),
+    )
 
     # NOTE: if user overrides source with local dir for example, then user needs to
     # use filename_map (or source_map) to allow for the same-filename files to load

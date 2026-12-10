@@ -24,7 +24,7 @@ from vibe.backends.base import (
 )
 from vibe.backends.runtime.pytorch import PyTorchBackend
 from vibe.contracts import LabelCatalogProvider
-from vibe.metadata import LabelCatalog, LabelInfo, TagFilterRecommendation
+from vibe.metadata import LabelCatalog, LabelInfo, ModelNote, NoteLevel, TagFilterRecommendation
 from vibe.model_profiles import build_tagger_profile
 from vibe.plugins.shared.tagger_shared import (
     build_categorized_tag_result,
@@ -76,6 +76,16 @@ class TaggerinePlugin(ModelPlugin):
         # HF space uses top-k 85 for every category, not reliable
     )
     implements = (LabelCatalogProvider,)
+    notes = (
+        ModelNote(
+            title="Aspect-ratio batching",
+            message=(
+                "Supports true batching only across images that share the same resized aspect ratio; "
+                "mixed-ratio batches fall back to sequential execution."
+            ),
+            level=NoteLevel.TECHNICAL,
+        ),
+    )
 
     variants = (
         # Index 0: Default PyTorch variant

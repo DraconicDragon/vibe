@@ -48,6 +48,14 @@ class ScoreSemantics(StrEnum):
     UNCALIBRATED = "uncalibrated"
 
 
+class NoteLevel(StrEnum):
+    """Severity / audience tier for model advisory notes."""
+
+    INFO = "info"
+    CAVEAT = "caveat"
+    TECHNICAL = "technical"
+
+
 class StandardConsumerSettingId(StrEnum):
     """Standard identifiers for consumer-facing recommended settings."""
 
@@ -61,6 +69,28 @@ class ModelIdentity:
     model_id: str
     display_name: str
     description: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class ModelNote:
+    """
+    Freeform advisory note describing model quirks, caveats, or technical behavior.
+
+    `message` supports lightweight inline Markdown (e.g. `` `code` ``, `**bold**`, `*italic*`).
+    Avoid block-level elements (headings, tables, blockquotes, lists) so consumers can render
+    notes cleanly inside compact UI cards and Markdown callouts.
+    """
+
+    title: str
+    message: str
+    level: NoteLevel = NoteLevel.INFO
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "title": self.title,
+            "message": self.message,
+            "level": self.level.value if isinstance(self.level, Enum) else str(self.level),
+        }
 
 
 class TagFilterRecommendation(BaseModel):
@@ -272,6 +302,7 @@ class ModelDescriptor:
     consumer_settings: tuple[ConsumerSettingSpec, ...]
     default_repo_id: str | None
     variants: tuple[ModelVariant, ...]
+    notes: tuple[ModelNote, ...] = ()
 
     def get_consumer_setting(self, setting_id: str | Enum) -> ConsumerSettingSpec | None:
         """Find a consumer setting specification by its string ID or enum."""
@@ -318,4 +349,5 @@ class ModelDescriptor:
                 }
                 for v in self.variants
             ],
+            "notes": [n.to_dict() for n in self.notes],
         }
