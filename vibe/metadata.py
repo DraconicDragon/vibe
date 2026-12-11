@@ -95,7 +95,10 @@ class ModelNote:
 
 @dataclass(frozen=True, kw_only=True)
 class ModelSpecs:
-    """Optional factual reference specifications for a registered model."""
+    """
+    Optional factual reference specifications for a registered model.
+    param_count is gathered from instantiated PyTorch model, not safetensors header.
+    """
 
     param_count: int | None = None
     tag_count: int | None = None
