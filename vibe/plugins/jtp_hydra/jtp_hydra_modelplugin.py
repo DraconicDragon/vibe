@@ -148,6 +148,18 @@ class JTPHydraBasePlugin(ModelPlugin):
         """Parse tag labels, category indices, and optimal thresholds directly from safetensors metadata or validation CSV."""
         weights_path = artifacts.get("model_pt")
         val_csv_path = artifacts.get_optional("val_csv")
+        tags_csv_path = artifacts.get_optional("tags_csv")
+
+        legacy_tag_categories: dict[str, str] = {}
+        if tags_csv_path is not None:
+            with tags_csv_path.open("r", encoding="utf-8", newline="") as tf:
+                for row in csv.DictReader(tf):
+                    tag_name = (row.get("tag") or "").strip()
+                    cat_raw = (row.get("category") or "").strip()
+                    if tag_name and cat_raw:
+                        legacy_tag_categories[tag_name] = resolve_category_name(
+                            cat_raw, E621_CATEGORY_LABELS, namespace="e621"
+                        )
 
         self._raw_tag_names = []
         self._category_indices = {}
@@ -174,8 +186,12 @@ class JTPHydraBasePlugin(ModelPlugin):
                             # Split into at most 3 parts: [tag, category, implications]
                             parts = line.split(maxsplit=2)
                             tag = parts[0]
-                            cat_raw = parts[1] if len(parts) > 1 else "general"
-                            cat_name = resolve_category_name(cat_raw, E621_CATEGORY_LABELS, namespace="e621")
+                            if len(parts) > 1:
+                                cat_name = resolve_category_name(parts[1], E621_CATEGORY_LABELS, namespace="e621")
+                            elif tag in legacy_tag_categories:
+                                cat_name = legacy_tag_categories[tag]
+                            else:
+                                cat_name = TagCategory.GENERAL
 
                         self._raw_tag_names.append(tag)
                         raw_tag_categories.append(cat_name)
@@ -309,6 +325,13 @@ class JTP3Plugin(JTPHydraBasePlugin):
                     name="jtp-3-hydra.safetensors",
                     role=FileRole.WEIGHTS,
                     hf_subdir="models",
+                ),
+                ArtifactSpec(
+                    id="tags_csv",
+                    name="jtp-3-hydra-tags.csv",
+                    role=FileRole.MAPPING,
+                    hf_subdir="data",
+                    required=False,
                 ),
                 ArtifactSpec(
                     id="val_csv",

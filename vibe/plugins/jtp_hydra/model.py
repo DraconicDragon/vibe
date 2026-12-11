@@ -353,15 +353,17 @@ def load_model(
 
             if reset_labels is None:
                 if legacy_metadata_dir is None:
-                    raise ValueError("Metadata directory required for rr_hydra.")
+                    model.labels = [
+                        Label(label, "general") for label in metadata["classifier.labels"].split()
+                    ]
+                else:
+                    prefix = os.path.join(legacy_metadata_dir, os.path.splitext(os.path.basename(path))[0])
 
-                prefix = os.path.join(legacy_metadata_dir, os.path.splitext(os.path.basename(path))[0])
-
-                meta = load_metadata_csv(f"{prefix}-tags.csv")
-                val = load_validation_csv(f"{prefix}-val.csv")
-                model.labels = [
-                    Label(label, *meta[label], val[label]) for label in metadata["classifier.labels"].split()
-                ]
+                    meta = load_metadata_csv(f"{prefix}-tags.csv")
+                    val = load_validation_csv(f"{prefix}-val.csv")
+                    model.labels = [
+                        Label(label, *meta[label], val[label]) for label in metadata["classifier.labels"].split()
+                    ]
             else:
                 model.labels = reset_labels
 
