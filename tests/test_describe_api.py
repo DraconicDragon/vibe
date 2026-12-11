@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import vibe
-from vibe.metadata import ModelDescriptor, ModelNote, NoteLevel, OutputKind
+from vibe.metadata import ModelDescriptor, ModelNote, ModelSpecs, NoteLevel, OutputKind
 
 
 def test_describe_returns_typed_model_descriptor() -> None:
@@ -19,6 +19,8 @@ def test_describe_returns_typed_model_descriptor() -> None:
     assert len(desc.variants) >= 1
     artifact_ids = {art.id for v in desc.variants for art in v.artifacts}
     assert "tag_list" in artifact_ids
+    assert isinstance(desc.specs, ModelSpecs)
+    assert desc.specs == ModelSpecs()
 
 
 def test_describe_all_returns_valid_descriptors() -> None:
@@ -43,12 +45,19 @@ def test_describe_to_dict_serialization() -> None:
     assert serialized["output"]["kind"] == "tags"
     assert "general" in serialized["output"]["categories"]
     assert serialized["notes"] == []
+    assert serialized["specs"] == {
+        "param_count": None,
+        "tag_count": None,
+        "cutoff_date": None,
+        "release_date": None,
+    }
     assert isinstance(serialized["variants"], list)
 
     first_variant = serialized["variants"][0]
     assert "backend" in first_variant
     assert "artifacts" in first_variant
     assert any(a["id"] == "tag_list" for a in first_variant["artifacts"])
+    
 
 
 def test_describe_includes_model_notes() -> None:

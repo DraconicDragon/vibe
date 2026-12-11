@@ -1,13 +1,16 @@
 import logging
+import re
 
 from pydantic import BaseModel
 
 from vibe.backends.base import ModelPlugin
 from vibe.contracts import ALL_CAPABILITY_PROTOCOLS
-from vibe.metadata import ModelNote, NoteLevel, OutputKind
+from vibe.metadata import ModelNote, ModelSpecs, NoteLevel, OutputKind
 from vibe.results import ModelResult
 
 logger = logging.getLogger(__name__)
+
+_SPEC_DATE_RE = re.compile(r"^~?\d{4}(?:-\d{2}(?:-\d{2})?)?$")
 
 
 class PluginValidator:
@@ -67,6 +70,28 @@ class PluginValidator:
                     _fail(f"ModelNote '{note.title}' has an empty message.")
                 if not isinstance(note.level, NoteLevel):
                     _fail(f"ModelNote '{note.title}' has invalid level {note.level!r}.")
+
+        specs = getattr(plugin_cls, "specs", ModelSpecs())
+        if not isinstance(specs, ModelSpecs):
+            _fail(f"'specs' must be a ModelSpecs instance, got {type(specs).__name__}.")
+        else:
+            if specs.param_count is not None and (
+                isinstance(specs.param_count, bool) or not isinstance(specs.param_count, int) or specs.param_count <= 0
+            ):
+                _fail(f"ModelSpecs.param_count must be a positive int, got {specs.param_count!r}.")
+            if specs.tag_count is not None and (
+                isinstance(specs.tag_count, bool) or not isinstance(specs.tag_count, int) or specs.tag_count <= 0
+            ):
+                _fail(f"ModelSpecs.tag_count must be a positive int, got {specs.tag_count!r}.")
+            for attr_name in ("cutoff_date", "release_date"):
+                date_val = getattr(specs, attr_name)
+                if date_val is not None and (
+                    not isinstance(date_val, str) or date_val != date_val.strip() or not _SPEC_DATE_RE.match(date_val)
+                ):
+                    _fail(
+                        f"ModelSpecs.{attr_name} must match YYYY, YYYY-MM, or YYYY-MM-DD "
+                        f"(with optional '~' prefix), got {date_val!r}."
+                    )
 
         if sample_result is not None and sample_result.output_type != out_spec.kind:
             _fail(f"Declared output kind '{out_spec.kind.value}', but returned '{sample_result.output_type.value}'.")

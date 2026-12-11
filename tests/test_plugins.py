@@ -8,7 +8,7 @@ import numpy as np
 import vibe
 from vibe import ModelNote
 from vibe.backends.base import ArtifactMap, ArtifactSpec, Backend, FileRole
-from vibe.metadata import OutputKind
+from vibe.metadata import ModelSpecs, OutputKind
 from vibe.plugin_validator import PluginValidator
 from vibe.plugins.dghs_aes import DGHSAesSwinV2Plugin
 from vibe.plugins.pixai_v1.pixai_v1_plugin import PixAITaggerPlugin
@@ -48,7 +48,7 @@ def test_wd_tagger_load_ancillary_and_postprocess(tmp_path: Path) -> None:
 
     # Postprocess logits -> sigmoid -> TagResult
     logits = np.array([[2.0, 1.0, 3.0, 5.0]], dtype=np.float32)
-    plugin.bind_execution_state(type("Plan", (), {"backend": Backend.PYTORCH})())
+    plugin.bind_execution_state(type("Plan", (), {"backend": Backend.PYTORCH})())  # ty:ignore[invalid-argument-type]
     result = plugin.postprocess(logits)
 
     assert isinstance(result, TagResult)
@@ -116,3 +116,25 @@ def test_plugin_validator_rejects_invalid_notes() -> None:
         notes = (ModelNote(title="   ", message="Empty title should fail"),)
 
     assert PluginValidator.validate_plugin(_BrokenNotePlugin) is False
+
+
+def test_plugin_validator_validates_specs() -> None:
+    class _ValidSpecsPlugin(PixAITaggerPlugin):
+        specs = ModelSpecs(
+            param_count=501_000_000,
+            tag_count=30_800,
+            cutoff_date="~2026-05",
+            release_date="2026-06-15",
+        )
+
+    assert PluginValidator.validate_plugin(_ValidSpecsPlugin) is True
+
+    class _BadDateSpecsPlugin(PixAITaggerPlugin):
+        specs = ModelSpecs(cutoff_date="May 2026")
+
+    assert PluginValidator.validate_plugin(_BadDateSpecsPlugin) is False
+
+    class _BadCountSpecsPlugin(PixAITaggerPlugin):
+        specs = ModelSpecs(param_count=0)
+
+    assert PluginValidator.validate_plugin(_BadCountSpecsPlugin) is False
