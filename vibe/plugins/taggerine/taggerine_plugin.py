@@ -160,7 +160,7 @@ class TaggerinePlugin(ModelPlugin):
                 seen_categories.add(cat_name)
                 label_infos.append(LabelInfo(index=idx, name=tag, category=cat_name))
         else:
-            cat_name = TagCategory.GENERAL.value
+            cat_name = TagCategory.GENERAL
             self._category_indices[cat_name] = list(range(len(self._raw_tag_names)))
             seen_categories.add(cat_name)
             for idx, tag in enumerate(self._raw_tag_names):

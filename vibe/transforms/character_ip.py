@@ -223,12 +223,12 @@ class CharacterIPMapping(ResultTransform[TagResult]):
             if not target.is_tagger:
                 return False
             categories = [str(category.value if isinstance(category, Enum) else category) for category in target.metadata.output.categories]
-            return TagCategory.CHARACTER.value in categories
+            return TagCategory.CHARACTER in categories
 
         if target.output.kind != OutputKind.TAGS:
             return False
         categories = [str(category.value if isinstance(category, Enum) else category) for category in target.output.categories]
-        return TagCategory.CHARACTER.value in categories
+        return TagCategory.CHARACTER in categories
 
     def __call__(self, result: TagResult) -> TagResult:
         character_entries = result.category(TagCategory.CHARACTER)
