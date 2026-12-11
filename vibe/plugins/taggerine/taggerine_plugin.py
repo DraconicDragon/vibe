@@ -93,6 +93,14 @@ class TaggerinePlugin(ModelPlugin):
     implements = (LabelCatalogProvider,)
     notes = (
         ModelNote(
+            title="Inaccuracy and 'dirty' tags",
+            message=(
+                "This model may not be accurate and also output useless tags like `1:1`, `commentary_request`, "
+                "`copyright_request`, etc. While most unwanted tags will be in the `meta` category, some will also be in other categories."
+            ),
+            level=NoteLevel.CAVEAT,
+        ),
+        ModelNote(
             title="Aspect-ratio batching",
             message=(
                 "Supports true batching only across images that share the same resized aspect ratio; "

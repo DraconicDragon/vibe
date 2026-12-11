@@ -167,6 +167,11 @@ class PixAITaggerPlugin(ModelPlugin):
             ),
             level=NoteLevel.CAVEAT,
         ),
+        ModelNote(
+            title="Category Tags Info",
+            message="The tags of the `style` category this model outputs are Danbooru artist tags.",
+            level=NoteLevel.INFO,
+        ),
     )
 
     variants = (
