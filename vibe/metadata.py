@@ -9,6 +9,7 @@ import hashlib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum, StrEnum
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, Field
@@ -101,14 +102,36 @@ class ModelSpecs:
     """
 
     param_count: int | None = None
-    tag_count: int | None = None
+    tag_count: int | Mapping[str, int] | None = None
     cutoff_date: str | None = None
     release_date: str | None = None
+
+    def __post_init__(self) -> None:
+        if isinstance(self.tag_count, Mapping):
+            normalized = {(k.value if isinstance(k, Enum) else str(k)): v for k, v in self.tag_count.items()}
+            object.__setattr__(self, "tag_count", MappingProxyType(normalized))
+
+    @property
+    def total_tags(self) -> int | None:
+        """Return total tag count regardless of whether tag_count is an int or category mapping."""
+        if self.tag_count is None or isinstance(self.tag_count, int):
+            return self.tag_count
+        return sum(self.tag_count.values())
+
+    @property
+    def tag_counts_by_category(self) -> Mapping[str, int] | None:
+        """Return per-category tag counts when available, else None."""
+        if self.tag_count is None or isinstance(self.tag_count, int):
+            return None
+        return self.tag_count
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "param_count": self.param_count,
-            "tag_count": self.tag_count,
+            "tag_count": (
+                self.tag_count if self.tag_count is None or isinstance(self.tag_count, int) else dict(self.tag_count)
+            ),
+            "total_tags": self.total_tags,
             "cutoff_date": self.cutoff_date,
             "release_date": self.release_date,
         }
