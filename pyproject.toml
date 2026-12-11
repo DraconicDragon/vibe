@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "vibe"
-version = "1.0.0-alpha.37"
-description = "End-to-end inference library for (mostly small) vision transformers, supporting both pytorch & onnx."
+version = "1.0.0-alpha.38"
+description = "End-to-end inference library for (mostly small) image classification models, supporting both pytorch & onnx."
 requires-python = ">=3.11"
 
 # Core deps only - no backend is included by default
