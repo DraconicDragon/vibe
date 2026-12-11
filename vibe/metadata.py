@@ -93,6 +93,24 @@ class ModelNote:
         }
 
 
+@dataclass(frozen=True, kw_only=True)
+class ModelSpecs:
+    """Optional factual reference specifications for a registered model."""
+
+    param_count: int | None = None
+    tag_count: int | None = None
+    cutoff_date: str | None = None
+    release_date: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "param_count": self.param_count,
+            "tag_count": self.tag_count,
+            "cutoff_date": self.cutoff_date,
+            "release_date": self.release_date,
+        }
+
+
 class TagFilterRecommendation(BaseModel):
     """Standardized semantic recommendation for downstream thresholding filters."""
 
@@ -303,6 +321,7 @@ class ModelDescriptor:
     default_repo_id: str | None
     variants: tuple[ModelVariant, ...]
     notes: tuple[ModelNote, ...] = ()
+    specs: ModelSpecs = field(default_factory=ModelSpecs)
 
     def get_consumer_setting(self, setting_id: str | Enum) -> ConsumerSettingSpec | None:
         """Find a consumer setting specification by its string ID or enum."""
@@ -350,4 +369,5 @@ class ModelDescriptor:
                 for v in self.variants
             ],
             "notes": [n.to_dict() for n in self.notes],
+            "specs": self.specs.to_dict(),
         }
