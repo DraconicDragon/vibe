@@ -24,7 +24,7 @@ from vibe.backends.base import (
 )
 from vibe.backends.runtime.pytorch import PyTorchBackend
 from vibe.contracts import LabelCatalogProvider
-from vibe.metadata import LabelCatalog, LabelInfo, ModelNote, NoteLevel, TagFilterRecommendation
+from vibe.metadata import LabelCatalog, LabelInfo, ModelNote, ModelSpecs, NoteLevel, TagFilterRecommendation
 from vibe.model_profiles import build_tagger_profile
 from vibe.plugins.shared.tagger_shared import (
     build_categorized_tag_result,
@@ -65,6 +65,21 @@ class TaggerinePlugin(ModelPlugin):
         model_id="taggerine",
         display_name="Taggerine",
         description="E621 + Danbooru tagger by Lodestones using DINOv3 ViT-H/16+.",
+    )
+    specs = ModelSpecs(
+        param_count=1_318_192_640,
+        tag_count={
+            TagCategory.LORE: 90,
+            TagCategory.SPECIES: 3357,
+            TagCategory.ARTIST: 19940,
+            TagCategory.META: 536,
+            TagCategory.GENERAL: 30049,
+            TagCategory.CONTRIBUTOR: 1,
+            TagCategory.COPYRIGHT: 4589,
+            TagCategory.INVALID: 54,
+            TagCategory.CHARACTER: 16009,
+        },
+        release_date="2026-04-23",
     )
     default_repo_id = "lodestones/taggerine"
 

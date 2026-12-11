@@ -20,7 +20,12 @@ def test_describe_returns_typed_model_descriptor() -> None:
     artifact_ids = {art.id for v in desc.variants for art in v.artifacts}
     assert "tag_list" in artifact_ids
     assert isinstance(desc.specs, ModelSpecs)
-    assert desc.specs == ModelSpecs()
+    assert desc.specs == ModelSpecs(
+        param_count=315_187_757,
+        tag_count={"character": 2751, "general": 8106, "rating": 4},
+        cutoff_date="2024-02-28",
+        release_date="2024-07-28",
+    )
 
 
 def test_describe_all_returns_valid_descriptors() -> None:
@@ -46,11 +51,11 @@ def test_describe_to_dict_serialization() -> None:
     assert "general" in serialized["output"]["categories"]
     assert serialized["notes"] == []
     assert serialized["specs"] == {
-        "param_count": None,
-        "tag_count": None,
-        "total_tags": None,
-        "cutoff_date": None,
-        "release_date": None,
+        "param_count": 315_187_757,
+        "tag_count": {"character": 2751, "general": 8106, "rating": 4},
+        "total_tags": 10_861,
+        "cutoff_date": "2024-02-28",
+        "release_date": "2024-07-28",
     }
     assert isinstance(serialized["variants"], list)
 

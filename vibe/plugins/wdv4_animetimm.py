@@ -3,6 +3,8 @@
 #   with specific ones like 384x384
 #   - They won't error but will have lower accuracy
 
+# NOTE: Dataset cutoff date is gathered from dataset_info.json version information
+
 from __future__ import annotations
 
 import logging
@@ -18,7 +20,7 @@ from vibe.backends.base import (
     ModelVariant,
 )
 from vibe.contracts import LabelCatalogProvider, ThresholdProvider
-from vibe.metadata import LabelCatalog, ModelProfile, TagFilterRecommendation, ThresholdTable
+from vibe.metadata import LabelCatalog, ModelProfile, ModelSpecs, TagFilterRecommendation, ThresholdTable
 from vibe.model_profiles import build_tagger_profile
 from vibe.plugins.shared.generic_timm_pipeline import TimmPipelineMixin
 from vibe.plugins.shared.tagger_shared import (
@@ -129,6 +131,12 @@ class ATConvNextV2HugePlugin(AnimeTimmBasePlugin):
         display_name="AnimeTimm ConvNeXtV2 Huge",
         description="Danbooru v4-full tagger using the AnimeTimm ConvNeXtV2 Huge architecture.",
     )
+    specs = ModelSpecs(
+        param_count=692_617_532,
+        tag_count={TagCategory.CHARACTER: 3247, TagCategory.GENERAL: 9225, TagCategory.RATING: 4},
+        cutoff_date="2025-05-03",
+        release_date="2025-10-22",
+    )
     default_repo_id = "animetimm/convnextv2_huge.dbv4-full"
     profile = _build_animetimm_profile(
         TagFilterRecommendation(
@@ -160,6 +168,12 @@ class ATCaformerB36Plugin(AnimeTimmBasePlugin):
         display_name="AnimeTimm CaFormer B36",
         description="Danbooru v4-full tagger using the AnimeTimm CaFormer B36 architecture.",
     )
+    specs = ModelSpecs(
+        param_count=134_019_362,
+        tag_count={TagCategory.CHARACTER: 3247, TagCategory.GENERAL: 9225, TagCategory.RATING: 4},
+        cutoff_date="2025-05-03",
+        release_date="2025-05-30",
+    )
     default_repo_id = "animetimm/caformer_b36.dbv4-full"
     profile = _build_animetimm_profile(
         TagFilterRecommendation(
@@ -174,6 +188,12 @@ class ATCaformerM36Plugin(AnimeTimmBasePlugin):
         model_id="at-caformer-m36-dbv4-full",
         display_name="AnimeTimm CaFormer M36",
         description="Danbooru v4-full tagger using the AnimeTimm CaFormer M36 architecture.",
+    )
+    specs = ModelSpecs(
+        param_count=82_657_058,
+        tag_count={TagCategory.CHARACTER: 3247, TagCategory.GENERAL: 9225, TagCategory.RATING: 4},
+        cutoff_date="2025-05-03",
+        release_date="2025-05-30",
     )
     default_repo_id = "animetimm/caformer_m36.dbv4-full"
     profile = _build_animetimm_profile(
@@ -193,6 +213,12 @@ class ATCaformerS36Plugin(AnimeTimmBasePlugin):
         display_name="AnimeTimm CaFormer S36",
         description="Danbooru v4-full tagger using the AnimeTimm CaFormer S36 architecture.",
     )
+    specs = ModelSpecs(
+        param_count=62_811_426,
+        tag_count={TagCategory.CHARACTER: 3247, TagCategory.GENERAL: 9225, TagCategory.RATING: 4},
+        cutoff_date="2025-05-03",
+        release_date="2025-05-30",
+    )
     default_repo_id = "animetimm/caformer_s36.dbv4-full"
     profile = _build_animetimm_profile(
         TagFilterRecommendation(
@@ -210,6 +236,12 @@ class ATCaformerS18Plugin(AnimeTimmBasePlugin):
         model_id="at-caformer-s18-dbv4-full",
         display_name="AnimeTimm CaFormer S18",
         description="Danbooru v4-full tagger using the AnimeTimm CaFormer S18 architecture.",
+    )
+    specs = ModelSpecs(
+        param_count=49_855_980,
+        tag_count={TagCategory.CHARACTER: 3247, TagCategory.GENERAL: 9225, TagCategory.RATING: 4},
+        cutoff_date="2025-05-03",
+        release_date="2025-09-11",
     )
     default_repo_id = "animetimm/caformer_s18.dbv4-full"
     profile = _build_animetimm_profile(
@@ -229,6 +261,12 @@ class ATConvNextBasePlugin(AnimeTimmBasePlugin):
         display_name="AnimeTimm ConvNeXt Base",
         description="Danbooru v4-full tagger using the AnimeTimm ConvNeXt Base architecture.",
     )
+    specs = ModelSpecs(
+        param_count=100_354_364,
+        tag_count={TagCategory.CHARACTER: 3247, TagCategory.GENERAL: 9225, TagCategory.RATING: 4},
+        cutoff_date="2025-05-03",
+        release_date="2025-05-30",
+    )
     default_repo_id = "animetimm/convnext_base.dbv4-full"
     profile = _build_animetimm_profile(
         TagFilterRecommendation(
@@ -243,6 +281,12 @@ class ATEva02LargePatch14448Plugin(AnimeTimmBasePlugin):
         model_id="at-eva02-large-patch14-448-dbv4-full",
         display_name="AnimeTimm Eva02 Large Patch14 448",
         description="Danbooru v4-full tagger using the AnimeTimm Eva02 Large Patch14 448 architecture.",
+    )
+    specs = ModelSpecs(
+        param_count=316_843_132,
+        tag_count={TagCategory.CHARACTER: 3247, TagCategory.GENERAL: 9225, TagCategory.RATING: 4},
+        cutoff_date="2025-05-03",
+        release_date="2025-05-30",
     )
     default_repo_id = "animetimm/eva02_large_patch14_448.dbv4-full"
     profile = _build_animetimm_profile(
@@ -262,6 +306,12 @@ class ATMobileNetV3Large100Plugin(AnimeTimmBasePlugin):
         display_name="AnimeTimm MobileNetV3 Large 100",
         description="Danbooru v4-full tagger using the AnimeTimm MobileNetV3 Large 100 architecture.",
     )
+    specs = ModelSpecs(
+        param_count=20_183_788,
+        tag_count={TagCategory.CHARACTER: 3247, TagCategory.GENERAL: 9225, TagCategory.RATING: 4},
+        cutoff_date="2025-05-03",
+        release_date="2025-05-30",
+    )
     default_repo_id = "animetimm/mobilenetv3_large_100.dbv4-full"
     profile = _build_animetimm_profile(
         TagFilterRecommendation(
@@ -279,6 +329,12 @@ class ATMobileNetV3Large150dPlugin(AnimeTimmBasePlugin):
         model_id="at-mobilenetv3-large-150d-dbv4-full",
         display_name="AnimeTimm MobileNetV3 Large 150d",
         description="Danbooru v4-full tagger using the AnimeTimm MobileNetV3 Large 150d architecture.",
+    )
+    specs = ModelSpecs(
+        param_count=29_323_076,
+        tag_count={TagCategory.CHARACTER: 3247, TagCategory.GENERAL: 9225, TagCategory.RATING: 4},
+        cutoff_date="2025-05-03",
+        release_date="2025-05-30",
     )
     default_repo_id = "animetimm/mobilenetv3_large_150d.dbv4-full"
     profile = _build_animetimm_profile(
@@ -298,6 +354,12 @@ class ATMobileNetV4ConvAaLargePlugin(AnimeTimmBasePlugin):
         display_name="AnimeTimm MobileNetV4 Conv AA Large",
         description="Danbooru v4-full tagger using the AnimeTimm MobileNetV4 Conv AA Large architecture.",
     )
+    specs = ModelSpecs(
+        param_count=47_291_620,
+        tag_count={TagCategory.CHARACTER: 3247, TagCategory.GENERAL: 9225, TagCategory.RATING: 4},
+        cutoff_date="2025-05-03",
+        release_date="2025-05-30",
+    )
     default_repo_id = "animetimm/mobilenetv4_conv_aa_large.dbv4-full"
     profile = _build_animetimm_profile(
         TagFilterRecommendation(
@@ -315,6 +377,12 @@ class ATMobileNetV4ConvSmallPlugin(AnimeTimmBasePlugin):
         model_id="at-mobilenetv4-conv-small-dbv4-full",
         display_name="AnimeTimm MobileNetV4 Conv Small",
         description="Danbooru v4-full tagger using the AnimeTimm MobileNetV4 Conv Small architecture.",
+    )
+    specs = ModelSpecs(
+        param_count=18_474_780,
+        tag_count={TagCategory.CHARACTER: 3247, TagCategory.GENERAL: 9225, TagCategory.RATING: 4},
+        cutoff_date="2025-05-03",
+        release_date="2025-05-30",
     )
     default_repo_id = "animetimm/mobilenetv4_conv_small.dbv4-full"
     profile = _build_animetimm_profile(
@@ -334,6 +402,12 @@ class ATMobileNetV4ConvSmall050Plugin(AnimeTimmBasePlugin):
         display_name="AnimeTimm MobileNetV4 Conv Small 050",
         description="Danbooru v4-full tagger using the AnimeTimm MobileNetV4 Conv Small 050 architecture.",
     )
+    specs = ModelSpecs(
+        param_count=16_939_708,
+        tag_count={TagCategory.CHARACTER: 3247, TagCategory.GENERAL: 9225, TagCategory.RATING: 4},
+        cutoff_date="2025-05-03",
+        release_date="2025-09-14",
+    )
     default_repo_id = "animetimm/mobilenetv4_conv_small_050.dbv4-full"
     profile = _build_animetimm_profile(
         TagFilterRecommendation(
@@ -351,6 +425,12 @@ class ATResNet101Plugin(AnimeTimmBasePlugin):
         model_id="at-resnet101-dbv4-full",
         display_name="AnimeTimm ResNet101",
         description="Danbooru v4-full tagger using the AnimeTimm ResNet101 architecture.",
+    )
+    specs = ModelSpecs(
+        param_count=68_063_484,
+        tag_count={TagCategory.CHARACTER: 3247, TagCategory.GENERAL: 9225, TagCategory.RATING: 4},
+        cutoff_date="2025-05-03",
+        release_date="2025-09-26",
     )
     default_repo_id = "animetimm/resnet101.dbv4-full"
     profile = _build_animetimm_profile(
@@ -370,6 +450,12 @@ class ATResNet152Plugin(AnimeTimmBasePlugin):
         display_name="AnimeTimm ResNet152",
         description="Danbooru v4-full tagger using the AnimeTimm ResNet152 architecture.",
     )
+    specs = ModelSpecs(
+        param_count=83_707_132,
+        tag_count={TagCategory.CHARACTER: 3247, TagCategory.GENERAL: 9225, TagCategory.RATING: 4},
+        cutoff_date="2025-05-03",
+        release_date="2025-09-23",
+    )
     default_repo_id = "animetimm/resnet152.dbv4-full"
     profile = _build_animetimm_profile(
         TagFilterRecommendation(
@@ -387,6 +473,12 @@ class ATResNet18Plugin(AnimeTimmBasePlugin):
         model_id="at-resnet18-dbv4-full",
         display_name="AnimeTimm ResNet18",
         description="Danbooru v4-full tagger using the AnimeTimm ResNet18 architecture.",
+    )
+    specs = ModelSpecs(
+        param_count=17_576_700,
+        tag_count={TagCategory.CHARACTER: 3247, TagCategory.GENERAL: 9225, TagCategory.RATING: 4},
+        cutoff_date="2025-05-03",
+        release_date="2025-09-29",
     )
     default_repo_id = "animetimm/resnet18.dbv4-full"
     profile = _build_animetimm_profile(
@@ -406,6 +498,12 @@ class ATResNet34Plugin(AnimeTimmBasePlugin):
         display_name="AnimeTimm ResNet34",
         description="Danbooru v4-full tagger using the AnimeTimm ResNet34 architecture.",
     )
+    specs = ModelSpecs(
+        param_count=27_684_860,
+        tag_count={TagCategory.CHARACTER: 3247, TagCategory.GENERAL: 9225, TagCategory.RATING: 4},
+        cutoff_date="2025-05-03",
+        release_date="2025-09-26",
+    )
     default_repo_id = "animetimm/resnet34.dbv4-full"
     profile = _build_animetimm_profile(
         TagFilterRecommendation(
@@ -423,6 +521,12 @@ class ATResNet50Plugin(AnimeTimmBasePlugin):
         model_id="at-resnet50-dbv4-full",
         display_name="AnimeTimm ResNet50",
         description="Danbooru v4-full tagger using the AnimeTimm ResNet50 architecture.",
+    )
+    specs = ModelSpecs(
+        param_count=49_071_356,
+        tag_count={TagCategory.CHARACTER: 3247, TagCategory.GENERAL: 9225, TagCategory.RATING: 4},
+        cutoff_date="2025-05-03",
+        release_date="2025-09-18",
     )
     default_repo_id = "animetimm/resnet50.dbv4-full"
     profile = _build_animetimm_profile(
@@ -442,6 +546,12 @@ class ATSwinV2BaseWindow8256Plugin(AnimeTimmBasePlugin):
         display_name="AnimeTimm SwinV2 Base Window8 256",
         description="Danbooru v4-full tagger using the AnimeTimm SwinV2 Base Window8 256 architecture.",
     )
+    specs = ModelSpecs(
+        param_count=99_681_716,
+        tag_count={TagCategory.CHARACTER: 3247, TagCategory.GENERAL: 9225, TagCategory.RATING: 4},
+        cutoff_date="2025-05-03",
+        release_date="2025-05-30",
+    )
     default_repo_id = "animetimm/swinv2_base_window8_256.dbv4-full"
     profile = _build_animetimm_profile(
         TagFilterRecommendation(
@@ -456,6 +566,12 @@ class ATVitBasePatch16224Plugin(AnimeTimmBasePlugin):
         model_id="at-vit-base-patch16-224-dbv4-full",
         display_name="AnimeTimm ViT Base Patch16 224",
         description="Danbooru v4-full tagger using the AnimeTimm ViT Base Patch16 224 architecture.",
+    )
+    specs = ModelSpecs(
+        param_count=95_842_748,
+        tag_count={TagCategory.CHARACTER: 3247, TagCategory.GENERAL: 9225, TagCategory.RATING: 4},
+        cutoff_date="2025-05-03",
+        release_date="2025-05-30",
     )
     default_repo_id = "animetimm/vit_base_patch16_224.dbv4-full"
     profile = _build_animetimm_profile(
@@ -474,6 +590,12 @@ class ATSwinV2BaseWindow8256Dbv4aPlugin(AnimeTimmBasePlugin):
         model_id="at-swinv2-base-window8-256-dbv4a-full",
         display_name="AnimeTimm SwinV2 Base Window8 256 (artist tags only)",
         description="Danbooru tagger using the AnimeTimm SwinV2 Base Window8 256 architecture. Trained with artist tags only.",
+    )
+    specs = ModelSpecs(
+        param_count=87_560_066,
+        tag_count={TagCategory.ARTIST: 650},
+        cutoff_date="~2025-05", # Can't access dataset so just assuming its the same as other dbv4-full but filtered
+        release_date="2025-11-05",
     )
     default_repo_id = "animetimm/swinv2_base_window8_256.dbv4a-full"
     profile = build_tagger_profile(

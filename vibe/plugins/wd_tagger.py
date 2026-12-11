@@ -15,7 +15,7 @@ from vibe.backends.base import (
     ModelVariant,
 )
 from vibe.contracts import LabelCatalogProvider
-from vibe.metadata import LabelCatalog, ModelProfile, TagFilterRecommendation
+from vibe.metadata import LabelCatalog, ModelProfile, ModelSpecs, TagFilterRecommendation
 from vibe.model_profiles import build_tagger_profile
 from vibe.plugins.shared.generic_timm_pipeline import TimmPipelineMixin
 from vibe.plugins.shared.tagger_shared import (
@@ -145,6 +145,12 @@ class WDEva02Plugin(WDTaggerBasePlugin):
         display_name="WD Eva02-large Tagger v3",
         description="Danbooru tag prediction using Eva02 ViT-L architecture.",
     )
+    specs = ModelSpecs(
+        param_count=315_187_757,
+        tag_count={TagCategory.CHARACTER: 2751, TagCategory.GENERAL: 8106, TagCategory.RATING: 4},
+        cutoff_date="2024-02-28",  # per readme; last image id upload date is Feb 15th; waited for tag gardening?
+        release_date="2024-07-28",
+    )
     default_repo_id = "SmilingWolf/wd-eva02-large-tagger-v3"
     profile = _build_wd_profile(
         TagFilterRecommendation(
@@ -159,6 +165,12 @@ class WDSwinV2Plugin(WDTaggerBasePlugin):
         model_id="wd-swinv2-v3",
         display_name="WD SwinV2 Tagger v3",
         description="Danbooru tag prediction using SwinV2 architecture.",
+    )
+    specs = ModelSpecs(
+        param_count=98_026_341,
+        tag_count={TagCategory.CHARACTER: 2751, TagCategory.GENERAL: 8106, TagCategory.RATING: 4},
+        cutoff_date="2024-02-28",
+        release_date="2024-03-16",  # v2.0, v1 is 6th March
     )
     default_repo_id = "SmilingWolf/wd-swinv2-tagger-v3"
     profile = _build_wd_profile(
@@ -175,6 +187,12 @@ class WDConvNextPlugin(WDTaggerBasePlugin):
         display_name="WD ConvNeXt Tagger v3",
         description="Danbooru tag prediction using ConvNeXt architecture.",
     )
+    specs = ModelSpecs(
+        param_count=98_698_989,
+        tag_count={TagCategory.CHARACTER: 2751, TagCategory.GENERAL: 8106, TagCategory.RATING: 4},
+        cutoff_date="2024-02-28",
+        release_date="2024-03-16",  # v2.0, v1 is 4th March
+    )
     default_repo_id = "SmilingWolf/wd-convnext-tagger-v3"
     profile = _build_wd_profile(
         TagFilterRecommendation(
@@ -189,6 +207,12 @@ class WDVitPlugin(WDTaggerBasePlugin):
         model_id="wd-vit-v3",
         display_name="WD ViT Tagger v3",
         description="Danbooru tag prediction using ViT architecture.",
+    )
+    specs = ModelSpecs(
+        param_count=94_600_813,
+        tag_count={TagCategory.CHARACTER: 2751, TagCategory.GENERAL: 8106, TagCategory.RATING: 4},
+        cutoff_date="2024-02-28",
+        release_date="2024-03-16", # v2.0, v1 is 4th March
     )
     default_repo_id = "SmilingWolf/wd-vit-tagger-v3"
     profile = _build_wd_profile(

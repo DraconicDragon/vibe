@@ -19,11 +19,12 @@ from vibe.backends.base import (
 )
 from vibe.backends.runtime.pytorch import PyTorchBackend
 from vibe.contracts import LabelCatalogProvider
-from vibe.metadata import LabelCatalog, LabelInfo, ModelNote, NoteLevel
+from vibe.metadata import LabelCatalog, LabelInfo, ModelNote, ModelSpecs, NoteLevel
 from vibe.model_profiles import ScoreSemantics, build_scorer_profile
 from vibe.plugins.shared.scores_utils import normalize_scalar
 from vibe.results import ScoreResult
 from vibe.settings import InferenceRequest
+from vibe.tag_categories import TagCategory
 
 logger = logging.getLogger(__name__)
 
@@ -146,8 +147,8 @@ class WaifuScorerBasePlugin(ModelPlugin):
             raise RuntimeError(f"Failed to load CLIP preprocessor from '{preprocessor_path}': {exc}") from exc
 
         self.catalog = LabelCatalog(
-            labels=(LabelInfo(index=0, name="score", category="general"),),
-            categories=("general",),
+            labels=(LabelInfo(index=0, name="score", category=TagCategory.GENERAL),),
+            categories=(TagCategory.GENERAL,),
         )
 
     def build_runtime(self, artifacts: ArtifactMap, plan: ExecutionPlan) -> RuntimeExecutor:
@@ -284,6 +285,7 @@ class WaifuScorerV3Plugin(WaifuScorerBasePlugin):
         display_name="Waifu Scorer v3",
         description="Anime image aesthetic scorer using CLIP ViT-L/14 image encoder and Waifu Scorer v3 MLP head.",
     )
+    specs = ModelSpecs(param_count=430_414_786, release_date="2024-09-05")
     default_repo_id = "Eugeoter/waifu-scorer-v3"
 
 
@@ -293,6 +295,7 @@ class WaifuScorerV4Plugin(WaifuScorerBasePlugin):
         display_name="Waifu Scorer v4 Beta",
         description="Anime image aesthetic scorer using CLIP ViT-L/14 image encoder and Waifu Scorer v4-beta MLP head.",
     )
+    specs = ModelSpecs(param_count=430_414_786, release_date="2024-10-09")
     default_repo_id = "Eugeoter/waifu-scorer-v4-beta"
 
 

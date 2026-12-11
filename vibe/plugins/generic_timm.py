@@ -24,6 +24,7 @@ from vibe.plugins.shared.generic_timm_pipeline import TimmPipelineMixin
 from vibe.plugins.shared.scores_utils import normalize_scalar
 from vibe.plugins.shared.tagger_shared import detect_is_logits, normalize_output_scores
 from vibe.results import MultiScoreResult, ScoreEntry, ScoreResult, TagResult
+from vibe.tag_categories import TagCategory
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +34,7 @@ class GenericTimmBasePlugin(TimmPipelineMixin, ModelPlugin):
 
     family_name = "Generic Timm Models"
     custom_only = True
-    profile = build_tagger_profile(categories=("general",))
+    profile = build_tagger_profile(categories=(TagCategory.GENERAL,))
     implements = (LabelCatalogProvider,)
 
     variants = (
@@ -75,8 +76,10 @@ class GenericTimmBasePlugin(TimmPipelineMixin, ModelPlugin):
             num_c = self._num_classes or 1000
             self._labels = [f"class_{i}" for i in range(num_c)]
 
-        label_infos = [LabelInfo(index=idx, name=name, category="general") for idx, name in enumerate(self._labels)]
-        self.catalog = LabelCatalog(labels=tuple(label_infos), categories=("general",))
+        label_infos = [
+            LabelInfo(index=idx, name=name, category=TagCategory.GENERAL) for idx, name in enumerate(self._labels)
+        ]
+        self.catalog = LabelCatalog(labels=tuple(label_infos), categories=(TagCategory.GENERAL,))
 
         preprocess_path = artifacts.get_optional("preprocess")
         self.prepare_timm_runtime_preprocess(config, preprocess_path, prefer_timm=True)
@@ -118,7 +121,7 @@ class GenericTimmBasePlugin(TimmPipelineMixin, ModelPlugin):
             return TagResult.from_arrays(
                 tag_names=labels,
                 scores=scores,
-                category_indices={"general": list(range(len(labels)))},
+                category_indices={TagCategory.GENERAL: list(range(len(labels)))},
             )
 
         # Multi-score path
@@ -259,4 +262,4 @@ class GenericTimmTaggerPlugin(GenericTimmBasePlugin):
         description="Experimental generic timm loader that returns vector outputs as flat tag results.",
     )
     default_repo_id = ""
-    profile = build_tagger_profile(categories=("general",))
+    profile = build_tagger_profile(categories=(TagCategory.GENERAL,))

@@ -27,7 +27,7 @@ from vibe.backends.base import (
 )
 from vibe.backends.runtime.pytorch import PyTorchBackend
 from vibe.contracts import LabelCatalogProvider, ThresholdProvider
-from vibe.metadata import LabelCatalog, LabelInfo, TagFilterRecommendation, ThresholdTable
+from vibe.metadata import LabelCatalog, LabelInfo, ModelSpecs, TagFilterRecommendation, ThresholdTable
 from vibe.model_profiles import build_tagger_profile
 from vibe.plugins.shared.tagger_shared import (
     build_categorized_tag_result,
@@ -298,6 +298,18 @@ class JTP3Plugin(JTPHydraBasePlugin):
         display_name="JTP-3 Hydra",
         description="E621 tag prediction using JTP-3 Hydra.",
     )
+    specs = ModelSpecs(
+        param_count=501_225_712,
+        tag_count={
+            TagCategory.LORE: 6,
+            TagCategory.SPECIES: 1298,
+            TagCategory.META: 99,
+            TagCategory.GENERAL: 5141,
+            TagCategory.COPYRIGHT: 32,
+            TagCategory.CHARACTER: 928,
+        },
+        release_date="2025-10-11",
+    )
     default_repo_id = "RedRocket/Hydra"
 
     profile = build_tagger_profile(
@@ -351,6 +363,18 @@ class Hydra35Plugin(JTPHydraBasePlugin):
         model_id="hydra-3.5",
         display_name="Hydra 3.5",
         description="E621 tag prediction using Hydra 3.5 - successor to JTP 3 Hydra.",
+    )
+    specs = ModelSpecs(
+        param_count=525_068_528,
+        tag_count={
+            TagCategory.LORE: 6,
+            TagCategory.SPECIES: 1426,
+            TagCategory.META: 120,
+            TagCategory.GENERAL: 6262,
+            TagCategory.COPYRIGHT: 36,
+            TagCategory.CHARACTER: 1036,
+        },
+        release_date="2026-05-12",
     )
     default_repo_id = "RedRocket/Hydra"
 

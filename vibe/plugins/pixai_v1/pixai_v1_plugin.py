@@ -25,7 +25,7 @@ from vibe.backends.base import (
 )
 from vibe.backends.runtime.pytorch import PyTorchBackend
 from vibe.contracts import LabelCatalogProvider
-from vibe.metadata import LabelCatalog, LabelInfo, ModelNote, NoteLevel, TagFilterRecommendation
+from vibe.metadata import LabelCatalog, LabelInfo, ModelNote, ModelSpecs, NoteLevel, TagFilterRecommendation
 from vibe.model_profiles import build_tagger_profile
 from vibe.plugins.shared.tagger_shared import (
     build_categorized_tag_result,
@@ -127,6 +127,19 @@ class PixAITaggerPlugin(ModelPlugin):
         model_id="pixai-tagger-v1.0",
         display_name="PixAI Tagger v1.0",
         description="Anime image tagger by PixAI Labs based on SAM-3 ViTDet with 30k+ tags.",
+    )
+    specs = ModelSpecs(
+        param_count=486_346_909,
+        tag_count={
+            TagCategory.RATING: 4,
+            TagCategory.META: 145,
+            TagCategory.STYLE: 4917,
+            TagCategory.GENERAL: 15043,
+            TagCategory.COPYRIGHT: 2460,
+            TagCategory.CHARACTER: 8308,
+        },
+        cutoff_date="2026-05",
+        release_date="2026-09-16",
     )
     default_repo_id = "pixai-labs/pixai-tagger-v1.0"
 
