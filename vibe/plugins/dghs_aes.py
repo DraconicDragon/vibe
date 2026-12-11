@@ -1,5 +1,7 @@
 # Note: Scores deviate a negligible amount from deepgh-imgutils implementation
 
+# todo: remove ckpt/torchscript models and use safetensors instead
+
 from __future__ import annotations
 
 import json
