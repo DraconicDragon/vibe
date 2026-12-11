@@ -122,11 +122,13 @@ def test_plugin_validator_validates_specs() -> None:
     class _ValidSpecsPlugin(PixAITaggerPlugin):
         specs = ModelSpecs(
             param_count=501_000_000,
-            tag_count=30_800,
+            tag_count={"general": 20_000, "character": 10_800},
             cutoff_date="~2026-05",
             release_date="2026-06-15",
         )
 
+    assert _ValidSpecsPlugin.specs.total_tags == 30_800
+    assert _ValidSpecsPlugin.specs.tag_counts_by_category == {"general": 20_000, "character": 10_800}
     assert PluginValidator.validate_plugin(_ValidSpecsPlugin) is True
 
     class _BadDateSpecsPlugin(PixAITaggerPlugin):
@@ -138,3 +140,13 @@ def test_plugin_validator_validates_specs() -> None:
         specs = ModelSpecs(param_count=0)
 
     assert PluginValidator.validate_plugin(_BadCountSpecsPlugin) is False
+
+    class _BadTagMapPlugin(PixAITaggerPlugin):
+        specs = ModelSpecs(tag_count={"general": -1})
+
+    assert PluginValidator.validate_plugin(_BadTagMapPlugin) is False
+
+    class _EmptyTagMapPlugin(PixAITaggerPlugin):
+        specs = ModelSpecs(tag_count={})
+
+    assert PluginValidator.validate_plugin(_EmptyTagMapPlugin) is False

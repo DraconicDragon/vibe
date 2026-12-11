@@ -48,6 +48,7 @@ def test_describe_to_dict_serialization() -> None:
     assert serialized["specs"] == {
         "param_count": None,
         "tag_count": None,
+        "total_tags": None,
         "cutoff_date": None,
         "release_date": None,
     }

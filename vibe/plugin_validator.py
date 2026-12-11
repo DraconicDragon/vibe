@@ -1,5 +1,6 @@
 import logging
 import re
+from collections.abc import Mapping
 
 from pydantic import BaseModel
 
@@ -79,10 +80,27 @@ class PluginValidator:
                 isinstance(specs.param_count, bool) or not isinstance(specs.param_count, int) or specs.param_count <= 0
             ):
                 _fail(f"ModelSpecs.param_count must be a positive int, got {specs.param_count!r}.")
-            if specs.tag_count is not None and (
-                isinstance(specs.tag_count, bool) or not isinstance(specs.tag_count, int) or specs.tag_count <= 0
-            ):
-                _fail(f"ModelSpecs.tag_count must be a positive int, got {specs.tag_count!r}.")
+
+            if specs.tag_count is not None:
+                if isinstance(specs.tag_count, Mapping):
+                    if not specs.tag_count:
+                        _fail("ModelSpecs.tag_count mapping must not be empty.")
+                    else:
+                        total = 0
+                        for cat_key, cat_count in specs.tag_count.items():
+                            if not isinstance(cat_key, str) or not cat_key.strip():
+                                _fail(f"ModelSpecs.tag_count category key must be a non-empty string, got {cat_key!r}.")
+                            if isinstance(cat_count, bool) or not isinstance(cat_count, int) or cat_count < 0:
+                                _fail(
+                                    f"ModelSpecs.tag_count[{cat_key!r}] must be a non-negative int, got {cat_count!r}."
+                                )
+                            else:
+                                total += cat_count
+                        if total <= 0:
+                            _fail("ModelSpecs.tag_count mapping must sum to > 0.")
+                elif isinstance(specs.tag_count, bool) or not isinstance(specs.tag_count, int) or specs.tag_count <= 0:
+                    _fail(f"ModelSpecs.tag_count must be a positive int or category mapping, got {specs.tag_count!r}.")
+
             for attr_name in ("cutoff_date", "release_date"):
                 date_val = getattr(specs, attr_name)
                 if date_val is not None and (
