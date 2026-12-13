@@ -122,7 +122,7 @@ def test_session_infer_cancellation(tmp_path: Path) -> None:
         time.sleep(0.02)
         return original_run(inputs)
 
-    backend.run = _slow_run  # type: ignore[method-assign]
+    backend.run = _slow_run  # ty:ignore[invalid-assignment]
 
     async def _cancel_run() -> None:
         async for chunk in session.infer_async(images, batch_size=1):
@@ -142,8 +142,8 @@ def test_session_capability_view_access(tmp_path: Path) -> None:
     # 1. Tagger view is available and typed
     tagger_view = session.tagger
     assert tagger_view.catalog.names == ("1girl", "solo", "hatsune_miku")
-    assert tagger_view.thresholds.values["1girl"] == 0.4
-    assert tagger_view.recommendation.global_threshold == 0.35
+    assert tagger_view.thresholds.values["1girl"] == 0.4  # ty:ignore[unresolved-attribute]
+    assert tagger_view.recommendation.global_threshold == 0.35  # ty:ignore[unresolved-attribute]
 
     # 2. as_tagger() returns the view; as_scorer() safely returns None
     assert session.as_tagger() is not None
@@ -203,3 +203,55 @@ def test_runtime_pooling_refcount() -> None:
     # 4. Final release closes resource
     release2()
     assert close_count == 1
+
+
+def test_session_on_item_error_record_and_fallback(tmp_path: Path) -> None:
+    from vibe.exceptions import SessionError
+
+    session, _ = _build_test_session(tmp_path)
+
+    good1 = tmp_path / "good1.png"
+    good2 = tmp_path / "good2.png"
+    bad = tmp_path / "bad.png"
+    missing = tmp_path / "missing.png"
+    Image.new("RGB", (16, 16), (255, 0, 0)).save(good1)
+    Image.new("RGB", (16, 16), (0, 255, 0)).save(good2)
+    bad.write_bytes(b"not_an_image")
+
+    inputs = {"g1": str(good1), "b": str(bad), "m": str(missing), "g2": str(good2)}
+
+    # 1. Default on_item_error="raise" aborts on bad input
+    with pytest.raises(SessionError, match="Failed to load image"):
+        session.infer(inputs, batch_size=2)
+
+    # 2. on_item_error="record" isolates failures and completes valid items
+    res = session.infer(inputs, batch_size=2, on_item_error="record")
+    assert [item.input_ref for item in res.items] == ["g1", "g2"]
+    assert [err.input_ref for err in res.errors] == ["b", "m"]
+    assert res.errors[0].error_type == "UnidentifiedImageError"
+    assert res.errors[1].error_type == "FileNotFoundError"
+
+    # 3. Also test infer_async + image_fallback_loader rescuing the bad file
+    rescued_paths: list[Path] = []
+
+    def fallback(path: Path, _exc: Exception) -> Image.Image:
+        rescued_paths.append(path)
+        return Image.new("RGB", (16, 16), (0, 0, 255))
+
+    async def _run_async():
+        ok_refs = []
+        err_refs = []
+        async for chunk in session.infer_async(
+            inputs,
+            batch_size=2,
+            on_item_error="record",
+            image_fallback_loader=fallback,
+        ):
+            ok_refs.extend(item.input_ref for item in chunk.items)
+            err_refs.extend(err.input_ref for err in chunk.errors)
+        return ok_refs, err_refs
+
+    ok_refs, err_refs = asyncio.run(_run_async())
+    assert rescued_paths == [bad]
+    assert ok_refs == ["g1", "b", "g2"]
+    assert err_refs == ["m"]

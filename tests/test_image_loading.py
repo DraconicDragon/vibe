@@ -172,3 +172,43 @@ def test_memory_bounded_streaming() -> None:
 
 
 # endregion
+
+# region Fallback Loader Tests
+
+
+def test_load_image_if_path_invokes_fallback_only_on_decode_error(tmp_path: Path) -> None:
+    from vibe.image_loading import load_image_if_path
+
+    bad_file = tmp_path / "mislabeled.png"
+    bad_file.write_bytes(b"not a real png")
+    missing_file = tmp_path / "does_not_exist.png"
+
+    fallback_calls: list[tuple[Path, str]] = []
+
+    def fake_fallback(path: Path, exc: Exception) -> Image.Image:
+        fallback_calls.append((path, type(exc).__name__))
+        return Image.new("RGB", (8, 8), (10, 20, 30))
+
+    # 1. Corrupt/unidentified image invokes fallback_loader
+    recovered = load_image_if_path(bad_file, index=0, fallback_loader=fake_fallback)
+    assert isinstance(recovered, Image.Image)
+    assert recovered.size == (8, 8)
+    assert len(fallback_calls) == 1
+    assert fallback_calls[0][1] == "UnidentifiedImageError"
+
+    # 2. Missing file must NOT invoke fallback_loader
+    fallback_calls.clear()
+    with pytest.raises(ValueError, match="Failed to load image"):
+        load_image_if_path(missing_file, index=1, fallback_loader=fake_fallback)
+    assert fallback_calls == []
+
+    # 3. Re-raising original exception preserves clean error without redundant fallback suffix
+    def reject_fallback(_path: Path, exc: Exception) -> Image.Image:
+        raise exc
+
+    with pytest.raises(ValueError) as exc_info:
+        load_image_if_path(bad_file, index=2, fallback_loader=reject_fallback)
+    assert "(fallback:" not in str(exc_info.value)
+
+
+# endregion
