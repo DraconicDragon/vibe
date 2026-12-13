@@ -221,8 +221,7 @@ class TagResult(BaseModelResult):
 
         for category, indices, scores in self._iter_sorted_category_arrays():
             materialized[category] = [
-                TagEntry(tag=self._tag_names[index], score=score)
-                for index, score in zip(indices, scores, strict=False)
+                TagEntry(tag=self._tag_names[index], score=score) for index, score in zip(indices, scores, strict=False)
             ]
 
         self._categories = materialized
@@ -287,9 +286,7 @@ class TagResult(BaseModelResult):
             result: dict[str, dict[str, float]] = {}
             names = self._tag_names
             for category, indices, scores in self._iter_sorted_category_arrays():
-                result[category] = {
-                    names[index]: score for index, score in zip(indices, scores, strict=False)
-                }
+                result[category] = {names[index]: score for index, score in zip(indices, scores, strict=False)}
             return result
 
         res: dict[str, dict[str, float]] = {}
@@ -415,8 +412,7 @@ class TagResult(BaseModelResult):
             names = self._tag_names
             for category, indices, scores in self._iter_sorted_category_arrays():
                 categories_dict[category] = [
-                    {"tag": names[index], "score": score}
-                    for index, score in zip(indices, scores, strict=False)
+                    {"tag": names[index], "score": score} for index, score in zip(indices, scores, strict=False)
                 ]
         else:
             categories_dict = {}
@@ -496,6 +492,30 @@ class MultiScoreResult(BaseModelResult):
 
 
 @dataclass
+class InferenceErrorItem:
+    """
+    Metadata for a single input item that failed loading or preprocessing
+    when running with `on_item_error='record'`.
+    """
+
+    index: int
+    error_type: str
+    message: str
+    input_ref: Any | None = None
+    exception: Exception | None = field(default=None, repr=False)
+
+    def to_dict(self) -> dict[str, Any]:
+        data: dict[str, Any] = {
+            "index": self.index,
+            "error_type": self.error_type,
+            "message": self.message,
+        }
+        if self.input_ref is not None:
+            data["input_ref"] = serialize_value(self.input_ref)
+        return data
+
+
+@dataclass
 class InferenceResultItem:
     """
     Metadata wrapper for one input image and its model prediction.
@@ -523,6 +543,7 @@ class InferenceResult:
 
     total_inputs: int | None = None
     items: list[InferenceResultItem] = field(default_factory=list)
+    errors: list[InferenceErrorItem] = field(default_factory=list)
     memory: dict[str, Any] | None = None
 
     def __len__(self) -> int:
@@ -544,6 +565,8 @@ class InferenceResult:
             "total_inputs": self.total_inputs,
             "items": [item.to_dict() for item in self.items],
         }
+        if self.errors:
+            data["errors"] = [err.to_dict() for err in self.errors]
         if self.memory is not None:
             data["memory"] = self.memory
         return data

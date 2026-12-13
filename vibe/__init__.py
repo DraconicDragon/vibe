@@ -39,7 +39,7 @@ from vibe.hf_downloader import (
     get_auto_download_default,
     set_auto_download_default,
 )
-from vibe.image_loading import ImageChunk, iter_load_images, iter_load_normalized, iter_raw_chunks
+from vibe.image_loading import ImageChunk, ImageFallbackLoader, iter_load_images, iter_load_normalized, iter_raw_chunks
 from vibe.loader import (
     ArtifactAvailability,
     ModelAvailability,
@@ -81,6 +81,7 @@ from vibe.model_profiles import (
 from vibe.precision import PrecisionPolicy, PrecisionRequest, ResolvedPrecisionPlan, parse_precision
 from vibe.registry import model_registry
 from vibe.results import (
+    InferenceErrorItem,
     InferenceResult,
     InferenceResultItem,
     ModelResult,
@@ -373,7 +374,9 @@ __all__ = [
     "FileRole",
     "HardwareIntent",
     "ImageChunk",
+    "ImageFallbackLoader",
     "InferenceCancelled",
+    "InferenceErrorItem",
     "InferenceMemoryRecord",
     "InferenceRequest",
     "InferenceResult",

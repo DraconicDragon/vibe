@@ -26,10 +26,10 @@ from vibe.contracts import (
     _get_protocol_required_attrs,
 )
 from vibe.exceptions import InferenceCancelled, SessionCapabilityError, SessionError
-from vibe.image_loading import normalize_input_format
+from vibe.image_loading import ImageFallbackLoader, normalize_input_format
 from vibe.memory_stats import MemoryTracker
 from vibe.metadata import ModelDescriptor, OutputKind, StandardConsumerSettingId, TagFilterRecommendation
-from vibe.results import InferenceResult, InferenceResultItem
+from vibe.results import InferenceErrorItem, InferenceResult, InferenceResultItem
 from vibe.runners import BatchRunner, InferenceEngine, SessionRunnerState
 from vibe.settings import InferenceRequest, OptionScope, compile_settings
 
@@ -127,10 +127,14 @@ class ModelSession:
         batch_method: Literal["auto", "true", "sequential"] = "auto",
         prefetch_batches: int = 2,
         on_cancel: Literal["raise", "return_partial"] = "raise",
+        on_item_error: Literal["raise", "record"] = "raise",
+        image_fallback_loader: ImageFallbackLoader | None = None,
     ) -> InferenceResult:
         """Run inference on one image, a collection of images, or a streaming generator."""
         if on_cancel not in ("raise", "return_partial"):
             raise SessionError("on_cancel must be one of: 'raise', 'return_partial'")
+        if on_item_error not in ("raise", "record"):
+            raise SessionError("on_item_error must be one of: 'raise', 'record'")
 
         logger.info("Starting inference model_id=%s batch_size=%s", self.model_id, batch_size)
         logger.debug("Infer options batch_size=%s batch_method=%s on_cancel=%s", batch_size, batch_method, on_cancel)
@@ -138,6 +142,7 @@ class ModelSession:
         tracker_before_calls = self._memory_tracker.stats().inference_calls
         total_inputs: int | None = None
         items: list[InferenceResultItem] = []
+        errors: list[InferenceErrorItem] = []
 
         try:
             for chunk in self.infer_batches(
@@ -147,9 +152,13 @@ class ModelSession:
                 batch_size=batch_size,
                 batch_method=batch_method,
                 prefetch_batches=prefetch_batches,
+                on_item_error=on_item_error,
+                image_fallback_loader=image_fallback_loader,
             ):
                 total_inputs = chunk.total_inputs
                 items.extend(chunk.items)
+                if chunk.errors:
+                    errors.extend(chunk.errors)
         except InferenceCancelled as exc:
             if on_cancel == "raise":
                 memory = self._last_memory_record_dict(
@@ -157,8 +166,9 @@ class ModelSession:
                     min_call_index=tracker_before_calls,
                 )
                 exc.partial_result = InferenceResult(
-                    total_inputs=total_inputs if total_inputs is not None else len(items),
+                    total_inputs=total_inputs if total_inputs is not None else len(items) + len(errors),
                     items=items,
+                    errors=errors,
                     memory=memory,
                 )
                 raise
@@ -168,28 +178,31 @@ class ModelSession:
             min_call_index=tracker_before_calls,
         )
         num_items = len(items)
-        is_cancelled = bool(total_inputs is not None and num_items < total_inputs)
+        is_cancelled = bool(total_inputs is not None and (num_items + len(errors)) < total_inputs)
 
         if total_inputs is not None and total_inputs > 1:
             logger.info(
-                "Inference completed model_id=%s outputs=%s/%s batch_size=%s cancelled=%s",
+                "Inference completed model_id=%s outputs=%s/%s errors=%s batch_size=%s cancelled=%s",
                 self.model_id,
                 num_items,
                 total_inputs,
+                len(errors),
                 batch_size,
                 is_cancelled,
             )
         else:
             logger.debug(
-                "Inference completed model_id=%s outputs=%s batch_size=%s",
+                "Inference completed model_id=%s outputs=%s errors=%s batch_size=%s",
                 self.model_id,
                 num_items,
+                len(errors),
                 batch_size,
             )
 
         return InferenceResult(
-            total_inputs=total_inputs if total_inputs is not None else len(items),
+            total_inputs=total_inputs if total_inputs is not None else len(items) + len(errors),
             items=items,
+            errors=errors,
             memory=memory,
         )
 
@@ -202,6 +215,8 @@ class ModelSession:
         batch_size: int = 1,
         batch_method: Literal["auto", "true", "sequential"] = "auto",
         prefetch_batches: int = 2,
+        on_item_error: Literal["raise", "record"] = "raise",
+        image_fallback_loader: ImageFallbackLoader | None = None,
     ) -> Generator[InferenceResult, None, None]:
         """Stream inference results as each completed chunk becomes available."""
         with self._state.lock:
@@ -211,6 +226,8 @@ class ModelSession:
                 raise SessionError("batch_size must be >= 1")
             if prefetch_batches < 1:
                 raise SessionError("prefetch_batches must be >= 1")
+            if on_item_error not in ("raise", "record"):
+                raise SessionError("on_item_error must be one of: 'raise', 'record'")
 
             self._state.start_run()
             before = self._memory_tracker.snapshot() if self._memory_tracker.enabled else None
@@ -255,6 +272,8 @@ class ModelSession:
                     request=inference_request,
                     batch_size=batch_size,
                     prefetch_batches=prefetch_batches,
+                    on_item_error=on_item_error,
+                    image_fallback_loader=image_fallback_loader,
                 )
 
                 gc_ctx = _gc_frozen_scope() if (norm.total is None or norm.total > 1) else nullcontext()
@@ -284,16 +303,21 @@ class ModelSession:
         batch_size: int = 1,
         batch_method: Literal["auto", "true", "sequential"] = "auto",
         prefetch_batches: int = 2,
+        on_item_error: Literal["raise", "record"] = "raise",
+        image_fallback_loader: ImageFallbackLoader | None = None,
     ) -> AsyncIterator[InferenceResult]:
         """
         Async wrapper over infer_batches() for progressive consumption.
         """
         import asyncio
 
+        if on_item_error not in ("raise", "record"):
+            raise SessionError("on_item_error must be one of: 'raise', 'record'")
+
         loop = asyncio.get_running_loop()
         queue: asyncio.Queue[object] = asyncio.Queue()
 
-        # NOTE: semaphore backpressure will cause gpu to pause very, very briefly if CPU consumer 
+        # NOTE: semaphore backpressure will cause gpu to pause very, very briefly if CPU consumer
         # falls behind, which can happen during very heavy image decodes or otherwise rare(?) scenarios
         max_queued = max(2, prefetch_batches * 2)
         slots = threading.Semaphore(max_queued)
@@ -316,6 +340,8 @@ class ModelSession:
                 batch_size=batch_size,
                 batch_method=batch_method,
                 prefetch_batches=prefetch_batches,
+                on_item_error=on_item_error,
+                image_fallback_loader=image_fallback_loader,
             )
             try:
                 for chunk in batches:

@@ -18,8 +18,15 @@ from typing import Any, Literal
 
 from vibe.backends.base import Backend, ModelPlugin, RuntimeExecutor
 from vibe.exceptions import InferenceCancelled, SessionError
-from vibe.image_loading import NormalizedInput, iter_raw_chunks, load_image_if_path
-from vibe.results import InferenceResult, InferenceResultItem, ModelResult, is_multi_score_result, is_tag_result
+from vibe.image_loading import ImageFallbackLoader, NormalizedInput, iter_raw_chunks, load_image_if_path
+from vibe.results import (
+    InferenceErrorItem,
+    InferenceResult,
+    InferenceResultItem,
+    ModelResult,
+    is_multi_score_result,
+    is_tag_result,
+)
 from vibe.settings import InferenceRequest
 
 logger = logging.getLogger(__name__)
@@ -222,6 +229,17 @@ class InferenceEngine:
 
 
 @dataclass(slots=True)
+class _ItemLoadFailure:
+    """Internal marker for a single failed item when `on_item_error='record'`."""
+
+    index: int
+    ref: Any
+    error_type: str
+    message: str
+    exception: Exception
+
+
+@dataclass(slots=True)
 class PreparedBatch:
     """Preprocessed and collated batch ready for execution."""
 
@@ -229,7 +247,9 @@ class PreparedBatch:
     batch_tensor: Any | None
     chunk_tensors: list[Any] | None
     refs: list[Any]
+    indices: list[int]
     item_count: int
+    errors: list[InferenceErrorItem]
 
 
 class BatchPipeline:
@@ -246,6 +266,8 @@ class BatchPipeline:
         request: InferenceRequest | None,
         batch_size: int,
         prefetch_batches: int = 2,
+        on_item_error: Literal["raise", "record"] = "raise",
+        image_fallback_loader: ImageFallbackLoader | None = None,
     ) -> None:
         self.runner = runner
         self.engine = runner.engine
@@ -255,6 +277,8 @@ class BatchPipeline:
         self.request = request
         self.batch_size = batch_size
         self.prefetch_batches = max(1, prefetch_batches)
+        self.on_item_error = on_item_error
+        self.image_fallback_loader = image_fallback_loader
 
         # Intra-batch multi-core scaling for CPU preprocessing
         cpu_count = os.cpu_count() or 4
@@ -278,13 +302,32 @@ class BatchPipeline:
                 if torch_mod is not None:
                     torch_mod.set_num_threads(1)
 
-        def _load_and_preprocess(task: tuple[int, Any]) -> Any:
-            global_idx, val = task
+        def _load_and_preprocess(task: tuple[int, Any, Any]) -> Any:
+            global_idx, val, ref = task
             self.state.check_cancelled()
-            img = load_image_if_path(val, index=global_idx, error_cls=SessionError)
-            self.state.check_cancelled()
-            with execution_boundary("Preprocessing", self.state):
-                return self.engine.plugin.preprocess(img, request=self.request)
+            try:
+                img = load_image_if_path(
+                    val,
+                    index=global_idx,
+                    error_cls=SessionError,
+                    fallback_loader=self.image_fallback_loader,
+                )
+                self.state.check_cancelled()
+                with execution_boundary("Preprocessing", self.state):
+                    return self.engine.plugin.preprocess(img, request=self.request)
+            except InferenceCancelled:
+                raise
+            except Exception as exc:
+                if self.on_item_error == "record":
+                    cause = exc.__cause__ if exc.__cause__ is not None else exc
+                    return _ItemLoadFailure(
+                        index=global_idx,
+                        ref=ref,
+                        error_type=type(cause).__name__,
+                        message=str(exc),
+                        exception=exc,
+                    )
+                raise
 
         try:
             with ThreadPoolExecutor(
@@ -297,19 +340,40 @@ class BatchPipeline:
                         break
 
                     # Construct tasks with pre-computed indices
-                    tasks = [(start_idx + i, val) for i, val in enumerate(raw_values)]
+                    tasks = [(start_idx + i, val, chunk_refs[i]) for i, val in enumerate(raw_values)]
 
                     # Preprocess images (parallel across pool if batch_size > 1)
                     if len(tasks) == 1:
-                        chunk_tensors = [_load_and_preprocess(tasks[0])]
+                        raw_results = [_load_and_preprocess(tasks[0])]
                     else:
-                        chunk_tensors = list(pool.map(_load_and_preprocess, tasks))
+                        raw_results = list(pool.map(_load_and_preprocess, tasks))
 
                     if stop_event.is_set() or self.state.is_cancellation_requested:
                         break
 
+                    chunk_tensors: list[Any] = []
+                    valid_refs: list[Any] = []
+                    valid_indices: list[int] = []
+                    batch_errors: list[InferenceErrorItem] = []
+
+                    for res_or_err, (global_idx, _val, ref) in zip(raw_results, tasks, strict=True):
+                        if isinstance(res_or_err, _ItemLoadFailure):
+                            batch_errors.append(
+                                InferenceErrorItem(
+                                    index=res_or_err.index,
+                                    error_type=res_or_err.error_type,
+                                    message=res_or_err.message,
+                                    input_ref=res_or_err.ref,
+                                    exception=res_or_err.exception,
+                                )
+                            )
+                        else:
+                            chunk_tensors.append(res_or_err)
+                            valid_refs.append(ref)
+                            valid_indices.append(global_idx)
+
                     batch_tensor = None
-                    if self.method == "true" and not self.runner._batching_disabled:
+                    if chunk_tensors and self.method == "true" and not self.runner._batching_disabled:
                         try:
                             batch_tensor = self.engine.plugin.collate_batch(chunk_tensors)
                         except Exception as exc:
@@ -321,14 +385,16 @@ class BatchPipeline:
 
                     # Retain chunk_tensors only when batching wasn't collated;
                     # run()-time fallback splits batch_tensor lazily via split_batch().
-                    saved_chunk_tensors = chunk_tensors if batch_tensor is None else None
+                    saved_chunk_tensors = chunk_tensors if (chunk_tensors and batch_tensor is None) else None
 
                     prepared = PreparedBatch(
                         start_index=start_idx,
                         batch_tensor=batch_tensor,
                         chunk_tensors=saved_chunk_tensors,
-                        refs=chunk_refs,
-                        item_count=len(raw_values),
+                        refs=valid_refs,
+                        indices=valid_indices,
+                        item_count=len(chunk_tensors),
+                        errors=batch_errors,
                     )
                     if batch_tensor is not None:
                         del chunk_tensors, saved_chunk_tensors
@@ -412,8 +478,13 @@ class BatchPipeline:
 
                 start = batch.start_index
                 refs = batch.refs
+                indices = batch.indices
                 count = batch.item_count
                 batch_t0 = time.perf_counter()
+
+                if count == 0:
+                    yield InferenceResult(total_inputs=total_inputs, items=[], errors=batch.errors)
+                    continue
 
                 if not logged_first_batch:
                     sample_tensor = (
@@ -473,7 +544,7 @@ class BatchPipeline:
                     results = self.runner._run_sequential(seq_tensors)
 
                 chunk_items = [
-                    InferenceResultItem(index=start + i, input_ref=refs[i], result=results[i]) for i in range(count)
+                    InferenceResultItem(index=indices[i], input_ref=refs[i], result=results[i]) for i in range(count)
                 ]
                 batch_ms = (time.perf_counter() - batch_t0) * 1000.0
                 logger.debug(
@@ -485,7 +556,7 @@ class BatchPipeline:
                     _fmt_refs(refs),
                 )
 
-                yield InferenceResult(total_inputs=total_inputs, items=chunk_items)
+                yield InferenceResult(total_inputs=total_inputs, items=chunk_items, errors=batch.errors)
 
         finally:
             stop_event.set()
@@ -563,6 +634,8 @@ class BatchRunner:
         request: InferenceRequest | None,
         batch_size: int,
         prefetch_batches: int = 2,
+        on_item_error: Literal["raise", "record"] = "raise",
+        image_fallback_loader: ImageFallbackLoader | None = None,
     ) -> BatchPipeline:
         return BatchPipeline(
             runner=self,
@@ -571,4 +644,6 @@ class BatchRunner:
             request=request,
             batch_size=batch_size,
             prefetch_batches=prefetch_batches,
+            on_item_error=on_item_error,
+            image_fallback_loader=image_fallback_loader,
         )

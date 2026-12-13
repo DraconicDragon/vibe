@@ -17,6 +17,8 @@ from PIL import Image, ImageOps
 logger = logging.getLogger(__name__)
 
 CancelCheck = Callable[[], None]
+ImageFallbackLoader = Callable[[Path, Exception], Any]
+
 
 try:
     import pillow_jxl  # noqa: F401
@@ -290,7 +292,12 @@ def iter_raw_chunks(
             _safe_close(refs_iter)
 
 
-def load_image_if_path(value: Any | str, index: int, error_cls: type[Exception] = ValueError) -> Any:
+def load_image_if_path(
+    value: Any | str,
+    index: int,
+    error_cls: type[Exception] = ValueError,
+    fallback_loader: ImageFallbackLoader | None = None,
+) -> Any:
     """Load an image from a filesystem path or raw bytes, applying EXIF orientation."""
     if isinstance(value, (bytes, bytearray)):
         try:
@@ -299,7 +306,7 @@ def load_image_if_path(value: Any | str, index: int, error_cls: type[Exception] 
                 try:
                     return ImageOps.exif_transpose(img)
                 except Exception:
-                    return img
+                    return img.copy()
         except Exception as exc:
             raise error_cls(f"Failed to decode image bytes at index {index}: {exc}") from exc
 
@@ -314,8 +321,21 @@ def load_image_if_path(value: Any | str, index: int, error_cls: type[Exception] 
             try:
                 return ImageOps.exif_transpose(img)
             except Exception:
-                return img
+                return img.copy()
     except Exception as exc:
+        # Missing/permission/safety errors must never trigger a media decode fallback.
+        if fallback_loader is not None and not isinstance(
+            exc, (FileNotFoundError, PermissionError, Image.DecompressionBombError)
+        ):
+            try:
+                return fallback_loader(path, exc)
+            except Exception as fb_exc:
+                if fb_exc is exc:
+                    raise error_cls(f"Failed to load image at index {index} from path '{path}': {exc}") from exc
+                raise error_cls(
+                    f"Failed to load image at index {index} from path '{path}': {exc} (fallback: {fb_exc})"
+                ) from fb_exc
+
         raise error_cls(f"Failed to load image at index {index} from path '{path}': {exc}") from exc
 
 
