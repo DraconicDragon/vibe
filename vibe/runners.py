@@ -14,7 +14,7 @@ from collections.abc import Generator, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from vibe.backends.base import Backend, ModelPlugin, RuntimeExecutor
 from vibe.exceptions import InferenceCancelled, SessionError
@@ -32,6 +32,8 @@ from vibe.settings import InferenceRequest
 logger = logging.getLogger(__name__)
 
 _PIPELINE_SENTINEL = object()
+BatchMethod = Literal["auto", "batched", "sequential"]
+_BATCH_METHODS = get_args(BatchMethod)
 
 
 def _fmt_shape(value: Any) -> Any:
@@ -261,8 +263,8 @@ class BatchPipeline:
     def __init__(
         self,
         runner: BatchRunner,
-        method: Literal["true", "sequential"],
-        fallback_to_sequential: bool,
+        method: Literal["batched", "sequential"],
+        allow_collate_fallback: bool,
         request: InferenceRequest | None,
         batch_size: int,
         prefetch_batches: int = 2,
@@ -273,7 +275,7 @@ class BatchPipeline:
         self.engine = runner.engine
         self.state = runner.state
         self.method = method
-        self.fallback_to_sequential = fallback_to_sequential
+        self.allow_collate_fallback = allow_collate_fallback
         self.request = request
         self.batch_size = batch_size
         self.prefetch_batches = max(1, prefetch_batches)
@@ -373,18 +375,17 @@ class BatchPipeline:
                             valid_indices.append(global_idx)
 
                     batch_tensor = None
-                    if chunk_tensors and self.method == "true" and not self.runner._batching_disabled:
+                    if chunk_tensors and self.method == "batched":
                         try:
                             batch_tensor = self.engine.plugin.collate_batch(chunk_tensors)
                         except Exception as exc:
-                            if not self.fallback_to_sequential:
+                            if not self.allow_collate_fallback:
                                 raise SessionError(
                                     f"Could not collate batch for model '{self.engine.model_id}': {exc}"
                                 ) from exc
-                            batch_tensor = None  # Fallback to sequential execution
+                            batch_tensor = None  # Per-chunk sequential fallback (e.g. mixed aspect ratios)
 
-                    # Retain chunk_tensors only when batching wasn't collated;
-                    # run()-time fallback splits batch_tensor lazily via split_batch().
+                    # Retain chunk_tensors when batching wasn't collated.
                     saved_chunk_tensors = chunk_tensors if (chunk_tensors and batch_tensor is None) else None
 
                     prepared = PreparedBatch(
@@ -422,16 +423,6 @@ class BatchPipeline:
                 except queue.Full:
                     if stop_event.is_set():
                         break
-
-    def _extract_sequential_tensors(self, batch: PreparedBatch) -> list[Any] | None:
-        if batch.chunk_tensors is not None:
-            return batch.chunk_tensors
-        if batch.batch_tensor is not None:
-            try:
-                return self.engine.plugin.split_batch(batch.batch_tensor, batch.item_count)
-            except Exception:
-                return None
-        return None
 
     def stream_batches(self, norm: NormalizedInput) -> Generator[InferenceResult, None, None]:
         """Main consumer generator running GPU forward pass and postprocessing."""
@@ -492,11 +483,7 @@ class BatchPipeline:
                         if batch.batch_tensor is not None
                         else (batch.chunk_tensors[0] if batch.chunk_tensors else None)
                     )
-                    method = (
-                        "true"
-                        if batch.batch_tensor is not None and not self.runner._batching_disabled
-                        else "sequential"
-                    )
+                    method = "batched" if batch.batch_tensor is not None else "sequential"
                     logger.debug(
                         "First batch ready model_id=%s method=%s count=%d shape=%s dtype=%s",
                         self.engine.model_id,
@@ -508,40 +495,21 @@ class BatchPipeline:
                     logged_first_batch = True
 
                 # GPU / Accelerator Execution
-                if batch.batch_tensor is not None and not self.runner._batching_disabled:
-                    try:
-                        with execution_boundary("Inference", self.state):
-                            raw_output = self.engine.backend_instance.run(batch.batch_tensor)
+                if batch.batch_tensor is not None:
+                    with execution_boundary("Inference", self.state):
+                        raw_output = self.engine.backend_instance.run(batch.batch_tensor)
 
-                        with execution_boundary("OutputSplitting", self.state):
-                            split_outputs = self.engine.plugin.split_batch(raw_output, count)
+                    with execution_boundary("OutputSplitting", self.state):
+                        split_outputs = self.engine.plugin.split_batch(raw_output, count)
 
-                        with execution_boundary("Postprocessing", self.state):
-                            results = []
-                            for sample_output in split_outputs:
-                                self.state.check_cancelled()
-                                results.append(self.engine.postprocess_and_audit(sample_output))
-
-                    except Exception as exc:
-                        self.state.check_cancelled()
-                        fallback_tensors = (
-                            self._extract_sequential_tensors(batch) if self.fallback_to_sequential else None
-                        )
-                        if fallback_tensors is not None:
-                            self.runner._batching_disabled = True
-                            batch.batch_tensor = None
-                            self.state.warn_once(
-                                key="batch_run_fallback",
-                                message=f"Batch execution failed for model '{self.engine.model_id}': {exc}. Sequential fallback active.",
-                            )
-                            results = self.runner._run_sequential(fallback_tensors)
-                        else:
-                            raise
+                    with execution_boundary("Postprocessing", self.state):
+                        results = []
+                        for sample_output in split_outputs:
+                            self.state.check_cancelled()
+                            results.append(self.engine.postprocess_and_audit(sample_output))
                 else:
-                    seq_tensors = self._extract_sequential_tensors(batch)
-                    assert seq_tensors is not None
-                    batch.batch_tensor = None
-                    results = self.runner._run_sequential(seq_tensors)
+                    assert batch.chunk_tensors is not None
+                    results = self.runner._run_sequential(batch.chunk_tensors)
 
                 chunk_items = [
                     InferenceResultItem(index=indices[i], input_ref=refs[i], result=results[i]) for i in range(count)
@@ -582,27 +550,27 @@ class BatchRunner:
         self.engine = engine
         self.state = state
         self.backend = backend
-        self._batching_disabled = False
 
-    def resolve_batch_method(
-        self, requested: Literal["auto", "true", "sequential"], batch_size: int
-    ) -> Literal["true", "sequential"]:
-        # Reset per inference run
-        self._batching_disabled = False
+    def resolve_batch_method(self, requested: BatchMethod, batch_size: int) -> Literal["batched", "sequential"]:
+        if requested not in _BATCH_METHODS:
+            expected = ", ".join(repr(method) for method in _BATCH_METHODS)
+            raise SessionError(
+                f"Invalid batch_method '{requested}'. Expected one of: {expected}."
+            )
         if batch_size <= 1:
             return "sequential"
         supports_true = self._supports_true_batching()
-        if requested == "true":
+        if requested == "batched":
             if not supports_true:
                 logger.warning(
                     "Model_id=%s backend=%s does not support true batching; the run may fail if the export is batch-incompatible",
                     self.engine.model_id,
                     self.backend.value,
                 )
-            return "true"
+            return "batched"
         if requested == "sequential":
             return "sequential"
-        return "true" if supports_true else "sequential"
+        return "batched" if supports_true else "sequential"
 
     def _supports_true_batching(self) -> bool:
         """Query the backend strictly through the RuntimeExecutor protocol."""
@@ -629,8 +597,8 @@ class BatchRunner:
 
     def create_pipeline(
         self,
-        method: Literal["true", "sequential"],
-        fallback_to_sequential: bool,
+        method: Literal["batched", "sequential"],
+        allow_collate_fallback: bool,
         request: InferenceRequest | None,
         batch_size: int,
         prefetch_batches: int = 2,
@@ -640,7 +608,7 @@ class BatchRunner:
         return BatchPipeline(
             runner=self,
             method=method,
-            fallback_to_sequential=fallback_to_sequential,
+            allow_collate_fallback=allow_collate_fallback,
             request=request,
             batch_size=batch_size,
             prefetch_batches=prefetch_batches,

@@ -30,7 +30,7 @@ from vibe.image_loading import ImageFallbackLoader, normalize_input_format
 from vibe.memory_stats import MemoryTracker
 from vibe.metadata import ModelDescriptor, OutputKind, StandardConsumerSettingId, TagFilterRecommendation
 from vibe.results import InferenceErrorItem, InferenceResult, InferenceResultItem
-from vibe.runners import BatchRunner, InferenceEngine, SessionRunnerState
+from vibe.runners import BatchMethod, BatchRunner, InferenceEngine, SessionRunnerState
 from vibe.settings import InferenceRequest, OptionScope, compile_settings
 
 logger = logging.getLogger(__name__)
@@ -124,7 +124,7 @@ class ModelSession:
         refs: Sequence[Any] | Iterable[Any] | None = None,
         settings: Mapping[str, Mapping[str, Any]] | Mapping[str, Any] | Sequence[Any] | InferenceRequest | None = None,
         batch_size: int = 1,
-        batch_method: Literal["auto", "true", "sequential"] = "auto",
+        batch_method: BatchMethod = "auto",
         prefetch_batches: int = 2,
         on_cancel: Literal["raise", "return_partial"] = "raise",
         on_item_error: Literal["raise", "record"] = "raise",
@@ -213,7 +213,7 @@ class ModelSession:
         refs: Sequence[Any] | Iterable[Any] | None = None,
         settings: Mapping[str, Mapping[str, Any]] | Mapping[str, Any] | Sequence[Any] | InferenceRequest | None = None,
         batch_size: int = 1,
-        batch_method: Literal["auto", "true", "sequential"] = "auto",
+        batch_method: BatchMethod = "auto",
         prefetch_batches: int = 2,
         on_item_error: Literal["raise", "record"] = "raise",
         image_fallback_loader: ImageFallbackLoader | None = None,
@@ -268,7 +268,7 @@ class ModelSession:
                 # Initialize double-buffered batch pipeline
                 pipeline = self._runner.create_pipeline(
                     method=method,
-                    fallback_to_sequential=(batch_method == "auto"),
+                    allow_collate_fallback=(batch_method == "auto"),
                     request=inference_request,
                     batch_size=batch_size,
                     prefetch_batches=prefetch_batches,
@@ -301,7 +301,7 @@ class ModelSession:
         refs: Sequence[Any] | Iterable[Any] | None = None,
         settings: Mapping[str, Mapping[str, Any]] | Mapping[str, Any] | Sequence[Any] | InferenceRequest | None = None,
         batch_size: int = 1,
-        batch_method: Literal["auto", "true", "sequential"] = "auto",
+        batch_method: BatchMethod = "auto",
         prefetch_batches: int = 2,
         on_item_error: Literal["raise", "record"] = "raise",
         image_fallback_loader: ImageFallbackLoader | None = None,

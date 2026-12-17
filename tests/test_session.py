@@ -18,7 +18,7 @@ from vibe.backends.base import (
     HardwareIntent,
     RuntimeExecutor,
 )
-from vibe.exceptions import InferenceCancelled, SessionCapabilityError
+from vibe.exceptions import InferenceCancelled, SessionCapabilityError, SessionError
 from vibe.precision import PrecisionPolicy, PrecisionRequest
 from vibe.results import TagResult
 from vibe.session import ModelSession
@@ -255,3 +255,70 @@ def test_session_on_item_error_record_and_fallback(tmp_path: Path) -> None:
     assert rescued_paths == [bad]
     assert ok_refs == ["g1", "b", "g2"]
     assert err_refs == ["m"]
+
+
+def test_batch_method_auto_fails_on_runtime_oom_but_allows_collate_fallback(tmp_path: Path) -> None:
+    """
+    Under 'auto':
+      1. Runtime OOM in backend.run() must fail fast instead of degrading to sequential.
+      2. Mixed-shape collate_batch() failure falls back per-chunk without disabling batching.
+    """
+    imgs = [Image.new("RGB", (16, 16), (i, 0, 0)) for i in range(4)]
+
+    # 1. Runtime OOM fails fast
+    session_oom, backend_oom = _build_test_session(tmp_path)
+    session_oom.plugin.collate_batch = lambda tensors: list(tensors)  # ty:ignore[invalid-assignment]
+    session_oom.plugin.split_batch = lambda raw, count: list(raw)  # ty:ignore[invalid-assignment]
+
+    def _oom_on_batch(inputs: Any) -> Any:
+        count = len(inputs) if isinstance(inputs, list) else 1
+        backend_oom.run_calls.append(count)
+        if count > 1:
+            raise RuntimeError("CUDA out of memory")
+        return inputs
+
+    backend_oom.run = _oom_on_batch  # ty:ignore[invalid-assignment]
+
+    with pytest.raises(SessionError, match="CUDA out of memory"):
+        session_oom.infer(imgs, batch_size=2, batch_method="auto")
+    assert backend_oom.run_calls == [2]
+
+    # 2. Collate mismatch falls back only for the affected chunk
+    session_col, backend_col = _build_test_session(tmp_path)
+    session_col.plugin.split_batch = lambda raw, count: list(raw)  # ty:ignore[invalid-assignment]
+    collate_calls = 0
+
+    def _collate_fail_first(tensors: list[Any]) -> Any:
+        nonlocal collate_calls
+        collate_calls += 1
+        if collate_calls == 1:
+            raise ValueError("Incompatible tensor shapes in chunk 0")
+        return list(tensors)
+
+    def _record_run(inputs: Any) -> Any:
+        backend_col.run_calls.append(len(inputs) if isinstance(inputs, list) else 1)
+        return inputs
+
+    session_col.plugin.collate_batch = _collate_fail_first  # ty:ignore[invalid-assignment]
+    backend_col.run = _record_run  # ty:ignore[invalid-assignment]
+
+    res = session_col.infer(imgs, batch_size=2, batch_method="auto")
+    assert len(res.items) == 4
+    assert backend_col.run_calls == [1, 1, 2]
+
+
+def test_batch_method_batched_is_strict_and_rejects_invalid_values(tmp_path: Path) -> None:
+    session, _ = _build_test_session(tmp_path)
+    imgs = [Image.new("RGB", (16, 16), (i, 0, 0)) for i in range(2)]
+
+    def _fail_collate(_tensors: list[Any]) -> Any:
+        raise ValueError("shape mismatch")
+
+    session.plugin.collate_batch = _fail_collate  # ty:ignore[invalid-assignment]
+    with pytest.raises(SessionError, match="Could not collate batch"):
+        session.infer(imgs, batch_size=2, batch_method="batched")
+
+    with pytest.raises(SessionError, match="Invalid batch_method"):
+        session.infer(imgs, batch_size=2, batch_method="true")  # ty:ignore[invalid-argument-type]
+
+
