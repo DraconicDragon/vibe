@@ -6,12 +6,13 @@ from pathlib import Path
 import numpy as np
 
 import vibe
-from vibe import ModelNote
+from vibe import ModelNote, ScoreResult
 from vibe.backends.base import ArtifactMap, ArtifactSpec, Backend, FileRole
 from vibe.metadata import ModelSpecs, OutputKind
 from vibe.plugin_validator import PluginValidator
 from vibe.plugins.dghs_aes import DGHSAesSwinV2Plugin
 from vibe.plugins.pixai_v1.pixai_v1_plugin import PixAITaggerPlugin
+from vibe.plugins.waifu_scorer import WaifuScorerMoasPlugin
 from vibe.plugins.wd_tagger import WDEva02Plugin
 from vibe.plugins.wdv4_animetimm import ATCaformerB36Plugin
 from vibe.results import TagResult
@@ -150,3 +151,77 @@ def test_plugin_validator_validates_specs() -> None:
         specs = ModelSpecs(tag_count={})
 
     assert PluginValidator.validate_plugin(_EmptyTagMapPlugin) is False
+
+
+def test_waifu_scorer_moas_ancillary_views_batching_and_calibration(tmp_path: Path) -> None:
+    from PIL import Image
+
+    moas_cfg_path = tmp_path / "moas_config.json"
+    moas_cfg_path.write_text(
+        json.dumps(
+            {
+                "dimension": 768,
+                "views": 5,
+                "head": {
+                    "kind": "small",
+                    "objective": "ordinal",
+                    "fusion": "concat",
+                    "normalization": "layer",
+                    "dropout": 0.15,
+                },
+                "label_scale": [0.0, 0.15, 0.35, 0.5, 0.65, 0.85, 1.0],
+                "calibration": {"x": [0.0, 0.5, 1.0], "y": [0.0, 0.6, 0.85]},
+            }
+        ),
+        encoding="utf-8",
+    )
+    clip_prep_path = tmp_path / "preprocessor_config.json"
+    clip_prep_path.write_text(
+        json.dumps(
+            {
+                "do_resize": True,
+                "size": {"shortest_edge": 224},
+                "resample": 3,
+                "do_center_crop": True,
+                "crop_size": {"height": 224, "width": 224},
+                "do_rescale": True,
+                "do_normalize": True,
+                "image_mean": [0.48145466, 0.4578275, 0.40821073],
+                "image_std": [0.26862954, 0.26130258, 0.27577711],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    plugin = WaifuScorerMoasPlugin()
+    desc = plugin.describe()
+    assert desc.output.kind == OutputKind.SCORE
+    assert "CalibrationProvider" in desc.capabilities
+    assert "raw_score" in desc.output.output_extras
+
+    artifacts = ArtifactMap(
+        paths_by_id={"moas_config": moas_cfg_path, "clip_preprocessor": clip_prep_path},
+        specs_by_id={
+            "moas_config": ArtifactSpec(id="moas_config", name="config.json", role=FileRole.CONFIG),
+            "clip_preprocessor": ArtifactSpec(
+                id="clip_preprocessor", name="preprocessor_config.json", role=FileRole.CONFIG
+            ),
+        },
+    )
+    plugin.load_ancillary(artifacts)
+
+    img = Image.new("RGB", (64, 32), (255, 0, 0))
+    t1 = plugin.preprocess(img)
+    t2 = plugin.preprocess(Image.new("RGB", (1, 1), (0, 255, 0)))
+    assert tuple(t1.shape) == (1, 5, 3, 224, 224)
+    assert tuple(t2.shape) == (1, 5, 3, 224, 224)
+
+    collated = plugin.collate_batch([t1, t2])
+    assert tuple(collated.shape) == (2, 5, 3, 224, 224)
+
+    res = plugin.postprocess(np.array([[0.5]], dtype=np.float32))
+    assert isinstance(res, ScoreResult)
+    assert res.score_min == 0.0 and res.score_max == 1.0
+    assert abs(res.score - 0.6) < 1e-6
+    assert abs(res.normalized_score - 0.6) < 1e-6
+    assert abs(res.extras["raw_score"] - 0.5) < 1e-6
