@@ -18,13 +18,12 @@ from vibe.backends.base import (
     RuntimeExecutor,
 )
 from vibe.backends.runtime.pytorch import PyTorchBackend
-from vibe.contracts import CalibrationProvider, LabelCatalogProvider
-from vibe.metadata import CalibrationTable, LabelCatalog, LabelInfo, ModelNote, ModelSpecs, NoteLevel
+from vibe.contracts import CalibrationProvider
+from vibe.metadata import CalibrationTable, ModelNote, ModelSpecs, NoteLevel
 from vibe.model_profiles import ScoreSemantics, build_scorer_profile
 from vibe.plugins.shared.scores_utils import normalize_scalar
 from vibe.results import ScoreResult
 from vibe.settings import InferenceRequest
-from vibe.tag_categories import TagCategory
 
 logger = logging.getLogger(__name__)
 
@@ -165,7 +164,6 @@ class WaifuScorerBasePlugin(ModelPlugin):
 
     # Explicitly declare that WaifuScorer outputs an uncalibrated 0-10 regression score
     profile = build_scorer_profile(score_semantics=ScoreSemantics.UNCALIBRATED)
-    implements = (LabelCatalogProvider,)
     notes = (
         ModelNote(
             title="Local folder filename collision",
@@ -212,7 +210,6 @@ class WaifuScorerBasePlugin(ModelPlugin):
         ),
     )
 
-    catalog: LabelCatalog
     _clip_preprocess: Any | None = None
 
     def load_ancillary(self, artifacts: ArtifactMap) -> None:
@@ -230,11 +227,6 @@ class WaifuScorerBasePlugin(ModelPlugin):
             self._clip_preprocess = CLIPImageProcessor.from_dict(prep_dict)
         except Exception as exc:
             raise RuntimeError(f"Failed to load CLIP preprocessor from '{preprocessor_path}': {exc}") from exc
-
-        self.catalog = LabelCatalog(
-            labels=(LabelInfo(index=0, name="score", category=TagCategory.GENERAL),),
-            categories=(TagCategory.GENERAL,),
-        )
 
     def _load_clip_model(self, artifacts: ArtifactMap) -> Any:
         """Instantiate CLIPModel from clip_config and load clip_weights on CPU."""
@@ -407,7 +399,7 @@ class WaifuScorerMoasPlugin(WaifuScorerBasePlugin):
         score_semantics=ScoreSemantics.UNCALIBRATED,
         output_extras={"raw_score": "Uncalibrated ordinal score before isotonic calibration."},
     )
-    implements = (LabelCatalogProvider, CalibrationProvider)
+    implements = (CalibrationProvider,)
     notes = (
         ModelNote(
             title="Local folder filename collision",
